@@ -1,4 +1,4 @@
-"""Controlled original-image preview latency benchmark. No runtime instrumentation."""
+"""Controlled original-image benchmark with temporary test-only instrumentation."""
 import functools
 import json
 import time
@@ -28,7 +28,7 @@ PRELOAD_MODE = 1
 
 def prepare_test_xpi(source, destination):
     """Patch only temporary benchmark archives, never distributable builds."""
-    anchor = "            PVI.CNT.src = src;"
+    anchor = "            PVI.CNT.src = src;\n            PVI.checkContentRediness(src, true);"
     marker = '            doc.documentElement.setAttribute("data-ci-image-stage", JSON.stringify({preload: cfg.hz.preload, time: performance.now(), url: src}));\n'
     with zipfile.ZipFile(source) as original, zipfile.ZipFile(destination, "w") as target:
         for entry in original.infolist():
