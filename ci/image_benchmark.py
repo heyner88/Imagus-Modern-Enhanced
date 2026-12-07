@@ -89,7 +89,7 @@ try:
             for i in range(TRIALS):
                 for suffix, query in (("", ""), ("-slow", "&amp;slow=1")):
                     (root / f"{w}x{h}-{i}{suffix}.html").write_text(
-                    f'<!doctype html><body style="padding:80px"><a href="{w}x{h}.jpg?trial={i}{query}"><img id="target" src="thumb.jpg" width="160" height="100"></a><div id="away" style="position:fixed;right:20px;bottom:20px;width:100px;height:100px">Away</div></body>', encoding="utf-8")
+                        f'<!doctype html><body style="padding:80px"><a href="{w}x{h}.jpg?trial={i}{query}"><img id="target" src="thumb.jpg" width="160" height="100"></a><div id="away" style="position:fixed;right:20px;bottom:20px;width:100px;height:100px">Away</div></body>', encoding="utf-8")
         server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=tmp))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         options = webdriver.FirefoxOptions()
@@ -107,7 +107,7 @@ try:
                 for scenario in ("unique_url", "repeat_url", "slow_unique_url"):
                     elapsed = measure(driver, url.replace(".html", "-slow.html") if scenario == "slow_unique_url" else url, w, h)
                     result["samples"].append({"width": w, "height": h, "trial": i, "scenario": scenario, "ms": round(elapsed, 2)})
-            for scenario in ("unique_url", "repeat_url"):
+            for scenario in ("unique_url", "repeat_url", "slow_unique_url"):
                 values = sorted(s["ms"] for s in result["samples"] if s["width"] == w and s["height"] == h and s["scenario"] == scenario)
                 result["groups"].append({"width": w, "height": h, "scenario": scenario, "n": len(values), "median_ms": statistics.median(values), "max_ms": max(values)})
         result["status"] = "passed"
