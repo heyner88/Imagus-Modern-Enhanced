@@ -1,7 +1,8 @@
 """Controlled original-image preview latency benchmark. No runtime instrumentation."""
 import functools
 import json
-import math
+import time
+from urllib.parse import urlsplit, parse_qs
 import pathlib
 import shutil
 import statistics
@@ -24,6 +25,23 @@ result = {"status": "failed", "metric": "pointerenter to first visible original 
 driver = server = None
 
 class Handler(SimpleHTTPRequestHandler):
+    def copyfile(self, source, outputfile):
+        slow = parse_qs(urlsplit(self.path).query).get("slow") == ["1"]
+        if not slow:
+            return super().copyfile(source, outputfile)
+        # Deliberately delay first bytes and pace the response at ~4 MiB/s.
+        time.sleep(0.2)
+        try:
+            while True:
+                chunk = source.read(65536)
+                if not chunk:
+                    break
+                outputfile.write(chunk)
+                outputfile.flush()
+                time.sleep(len(chunk) / (4 * 1024 * 1024))
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def end_headers(self):
         self.send_header("Cache-Control", "public, max-age=3600")
         super().end_headers()
@@ -69,8 +87,9 @@ try:
                     im.paste(tile, (x, y))
             im.save(root / f"{w}x{h}.jpg", quality=95)
             for i in range(TRIALS):
-                (root / f"{w}x{h}-{i}.html").write_text(
-                    f'<!doctype html><body style="padding:80px"><a href="{w}x{h}.jpg?trial={i}"><img id="target" src="thumb.jpg" width="160" height="100"></a><div id="away" style="position:fixed;right:20px;bottom:20px;width:100px;height:100px">Away</div></body>', encoding="utf-8")
+                for suffix, query in (("", ""), ("-slow", "&amp;slow=1")):
+                    (root / f"{w}x{h}-{i}{suffix}.html").write_text(
+                    f'<!doctype html><body style="padding:80px"><a href="{w}x{h}.jpg?trial={i}{query}"><img id="target" src="thumb.jpg" width="160" height="100"></a><div id="away" style="position:fixed;right:20px;bottom:20px;width:100px;height:100px">Away</div></body>', encoding="utf-8")
         server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=tmp))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         options = webdriver.FirefoxOptions()
@@ -81,18 +100,18 @@ try:
         result["addon_id"] = driver.install_addon(str(xpi), temporary=True)
         assert result["addon_id"] == "imagus-modern-enhanced@yourdomain.com"
         # Initialize the extension before collecting samples.
-        import time
         time.sleep(2)
         for w, h in SIZES:
             for i in range(TRIALS):
                 url = f"http://127.0.0.1:{server.server_port}/{w}x{h}-{i}.html"
-                for scenario in ("unique_url", "repeat_url"):
-                    elapsed = measure(driver, url, w, h)
+                for scenario in ("unique_url", "repeat_url", "slow_unique_url"):
+                    elapsed = measure(driver, url.replace(".html", "-slow.html") if scenario == "slow_unique_url" else url, w, h)
                     result["samples"].append({"width": w, "height": h, "trial": i, "scenario": scenario, "ms": round(elapsed, 2)})
             for scenario in ("unique_url", "repeat_url"):
                 values = sorted(s["ms"] for s in result["samples"] if s["width"] == w and s["height"] == h and s["scenario"] == scenario)
                 result["groups"].append({"width": w, "height": h, "scenario": scenario, "n": len(values), "median_ms": statistics.median(values), "max_ms": max(values)})
         result["status"] = "passed"
+        print(json.dumps(result["groups"], indent=2))
 except Exception as exc:
     result["error"] = repr(exc)
     if driver:
