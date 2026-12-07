@@ -4229,10 +4229,8 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.CNT.loaded = PVI.TRG.IMGS_SVG || PVI.stack[src] === 1;
             }
 
-            if (!PVI.TRG.IMGS_SVG && !PVI.stack[src] && cfg.hz.preload === 1) {
-                new Image().src = src;
-            }
-
+            // The visible image owns the immediate request; avoid a second detached Image.
+            // Separate gallery and page preloading remain unchanged.
             PVI.CNT.removeAttribute("src");
 
             if (PVI.TRG.IMGS_SVG && !PVI.stack[src]) {
