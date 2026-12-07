@@ -1,0 +1,105 @@
+"""Controlled original-image preview latency benchmark. No runtime instrumentation."""
+import functools
+import json
+import math
+import pathlib
+import shutil
+import statistics
+import sys
+import tempfile
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+from PIL import Image
+from selenium import webdriver
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+
+SIZES = [(2000, 2000), (4000, 3000), (6000, 4000)]
+TRIALS = 5
+REPORT = pathlib.Path("reports/image-benchmark.json")
+REPORT.parent.mkdir(exist_ok=True)
+result = {"status": "failed", "metric": "pointerenter to first visible original observed by requestAnimationFrame (ms)", "samples": [], "groups": [], "trials_per_group": TRIALS}
+driver = server = None
+
+class Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cache-Control", "public, max-age=3600")
+        super().end_headers()
+
+def measure(driver, url, width, height):
+    driver.get(url)
+    target = driver.find_element(By.ID, "target")
+    ActionChains(driver).move_to_element(driver.find_element(By.ID, "away")).perform()
+    driver.execute_script("""
+        const target = arguments[0], w = arguments[1], h = arguments[2];
+        window.previewTiming = null;
+        target.addEventListener('pointerenter', () => {
+            const start = performance.now();
+            function poll() {
+                const found = Array.from(document.images).some(i => {
+                    const r = i.getBoundingClientRect();
+                    return i.naturalWidth === w && i.naturalHeight === h &&
+                        r.width > 0 && r.height > 0 &&
+                        i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
+                });
+                if (found) window.previewTiming = performance.now() - start;
+                else if (performance.now() - start < 15000) requestAnimationFrame(poll);
+            }
+            requestAnimationFrame(poll);
+        }, {once:true});
+    """, target, width, height)
+    ActionChains(driver).move_to_element(target).perform()
+    return WebDriverWait(driver, 17, poll_frequency=0.05).until(
+        lambda d: d.execute_script("return window.previewTiming") or False)
+
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        xpi = root / "candidate.xpi"
+        shutil.copyfile(sys.argv[1], xpi)
+        Image.new("RGB", (160, 100), (36, 100, 170)).save(root / "thumb.jpg")
+        for w, h in SIZES:
+            # Fixed patterned content, deterministic and identical between runs.
+            tile = Image.effect_mandelbrot((512, 512), (-2, -1.5, 1, 1.5), 64).convert("RGB")
+            im = Image.new("RGB", (w, h))
+            for x in range(0, w, 512):
+                for y in range(0, h, 512):
+                    im.paste(tile, (x, y))
+            im.save(root / f"{w}x{h}.jpg", quality=95)
+            for i in range(TRIALS):
+                (root / f"{w}x{h}-{i}.html").write_text(
+                    f'<!doctype html><body style="padding:80px"><a href="{w}x{h}.jpg?trial={i}"><img id="target" src="thumb.jpg" width="160" height="100"></a><div id="away" style="position:fixed;right:20px;bottom:20px;width:100px;height:100px">Away</div></body>', encoding="utf-8")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=tmp))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        options = webdriver.FirefoxOptions()
+        options.add_argument("-headless")
+        driver = webdriver.Firefox(options=options)
+        driver.set_window_size(1280, 900)
+        result["firefox_version"] = driver.capabilities.get("browserVersion")
+        result["addon_id"] = driver.install_addon(str(xpi), temporary=True)
+        assert result["addon_id"] == "imagus-modern-enhanced@yourdomain.com"
+        # Initialize the extension before collecting samples.
+        import time
+        time.sleep(2)
+        for w, h in SIZES:
+            for i in range(TRIALS):
+                url = f"http://127.0.0.1:{server.server_port}/{w}x{h}-{i}.html"
+                for scenario in ("unique_url", "repeat_url"):
+                    elapsed = measure(driver, url, w, h)
+                    result["samples"].append({"width": w, "height": h, "trial": i, "scenario": scenario, "ms": round(elapsed, 2)})
+            for scenario in ("unique_url", "repeat_url"):
+                values = sorted(s["ms"] for s in result["samples"] if s["width"] == w and s["height"] == h and s["scenario"] == scenario)
+                result["groups"].append({"width": w, "height": h, "scenario": scenario, "n": len(values), "median_ms": statistics.median(values), "max_ms": max(values)})
+        result["status"] = "passed"
+except Exception as exc:
+    result["error"] = repr(exc)
+    if driver:
+        try: driver.save_screenshot("reports/benchmark-failure.png")
+        except Exception: pass
+    raise
+finally:
+    REPORT.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    if driver: driver.quit()
+    if server: server.shutdown(); server.server_close()
