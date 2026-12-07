@@ -1,0 +1,14 @@
+:root {
+    --page-bg: #111827;
+    --surface: #1f2937;
+    --surface-muted: #263447;
+    --surface-hover: #30425d;
+    --text: #edf2f7;
+    --muted: #a7b3c5;
+    --border: #3b4a60;
+    --accent: #83a5ff;
+    --accent-strong: #a9beff;
+    --accent-soft: #2d3f68;
+    --danger: #ff8c8c;
+    --shadow: 0 16px 42px rgba(0, 0, 0, 0.32);
+}

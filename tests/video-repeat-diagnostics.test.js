@@ -1,0 +1,28 @@
+"use strict";
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const source = fs.readFileSync(path.join(__dirname,'../includes/content.js'),'utf8');
+const block = source.slice(source.indexOf('        function videoIdentityKey(source) {'),source.indexOf('        function now() { return win.performance.now(); }',source.indexOf('        function videoIdentityKey(source) {')));
+const sandbox={ URL, Map, win:{location:{href:'https://www.reddit.com/r/test'}} };
+vm.runInNewContext('var sourceCapacity=64, seenSources=new Map(), seenMedia=new Map();\n'+block+'\nthis.api={videoIdentityKey,trackIdentity,classifySource,seenSources,seenMedia};',sandbox);
+const {videoIdentityKey, classifySource, seenSources, seenMedia}=sandbox.api;
+function sample(url) {let v={sourceOccurrence:null,repeatSource:null,mediaOccurrence:null,repeatMedia:null,identityKind:null};classifySource(v,{currentSrc:url,src:url});return v;}
+const first=sample('https://v.redd.it/abc123/DASH_720.mp4?token=a');
+const second=sample('https://v.redd.it/abc123/DASH_720.mp4?token=b');
+assert.equal(first.repeatMedia,false); assert.equal(second.repeatMedia,true);
+assert.equal(second.repeatSource,false);assert.equal(second.mediaOccurrence,2);
+assert.equal(sample('https://v.redd.it/abc123/DASH_720.mp4?token=b').repeatSource,true);
+assert.equal(sample('https://v.redd.it/abc123/DASH_480.mp4?token=b').repeatMedia,false);
+assert.equal(sample('https://v.redd.it/xyz987/DASH_720.mp4?token=a').repeatMedia,false);
+assert.equal(sample('https://example.com/video.mp4?token=a').repeatMedia,false);
+assert.equal(sample('https://example.com/video.mp4?token=b').repeatMedia,false);
+assert.equal(sample('blob:https://www.reddit.com/123').repeatMedia,null);
+assert.equal(videoIdentityKey('javascript:alert(1)'),null);
+assert.equal(videoIdentityKey('https://v.redd.it.evil.net/abc123/DASH_720.mp4?x=1').kind,'exactUrl');
+for(let i=0;i<75;i++)sample('https://v.redd.it/key'+i+'/DASH_720.mp4');
+assert.equal(seenSources.size,64);assert.equal(seenMedia.size,64);
+for(const expected of ['mediaRepeatPlayback: mediaRepeatStats','repeatMedia: v.repeatMedia','seenMedia.clear()','diagnosticVersion: "video-v1.5"'])assert(source.includes(expected),expected);
+assert(!source.includes('sourceUrl: v.'),'no raw URL export');
+console.log('PASS video identity behavior (16 checks)');

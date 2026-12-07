@@ -1,0 +1,55 @@
+# 0.12.7 Stable — Release metadata promotion
+
+Promoted from validated 0.12.7-rc1. Runtime code unchanged; see RELEASE-NOTES.md for the qualification scope and known limitations.
+
+# 0.12.7-dev12 — Hover target-switch audit and explicit image sample denominators
+
+This is an **experimental diagnostics-focused release**, based on dev11. It does not change source image resolution, compression, video playback, Sieve rules or general hover behavior. Existing Balanced/Responsive opt-in tests remain available. The stable 0.12.6 release is unchanged.
+
+- **Hover target-switch audit:** `mediaProfiler.hoverSwitchAudit` counts transitions between different matched hover targets while a pending hover exists. It classifies the elapsed time in `<150`, `150–499`, and `500+ ms` bands, and reports `pendingAtSwitch`. No element identities, URLs, or coordinates are exported. **These are proxies, not evidence of user intent or accidental previews.** A switch after a preview begins may not be observed if the previous matching-hover record has already been cleared.
+- **Fresh-image denominators:** each `imageBucketTimings` entry exposes `freshReadySamples` and `freshWithoutReadySamples` separately from `freshSamples`, avoiding the incorrect assumption that every fresh preview has a measured set-to-ready interval.
+- **Slow readiness prevalence:** `freshReadyAtLeast500Ms` and `freshReadyAtLeast500Pct` use only measured fresh-readiness samples as their denominator. The existing timing histogram is retained.
+- **Privacy/safety:** all observations are capture-only and aggregated; there are no extra requests, preloads, media substitutions, or persistent preference changes.
+
+## Suggested tests
+
+On Flickr and Wikimedia, run separate Fast, Balanced and Responsive captures (with the explicitly selected idle-delay override for experimental caps). Use similarly sized image sets, and report perceived unwanted previews separately from `cancelled` and `hoverSwitchAudit` counts. Export JSON once per capture. For Wikimedia 12+ MP images, compare `freshReadySamples`, `freshWithoutReadySamples`, `freshReadyAtLeast500Pct` and full preview latency.
+
+## Validation
+
+Run `node tools/verify-release.js` and `node tests/hover-intent-v12.test.js`. Firefox runtime behavior still needs live testing.
+
+---
+
+# 0.12.7-dev11 — Cancellation-stage audit and large-image readiness distributions
+
+This release adds **capture-only**, site-independent diagnostics. Media loading, selected sources, hover caps, Sieve rules, quality, and playback remain as in dev10. The 0.12.6 stable release remains unchanged.
+
+- `mediaProfiler.cancellationAudit.byReason` counts replaced/hidden/reset/failed attempts.
+- `.byStage` separates resolving/setup, waiting for media to become ready, and ready-awaiting-display. `.afterLoadMs` and `.afterHoverMs` show coarse elapsed-time bands. These **cannot prove an unwanted preview**; they are observational cancellation proxies.
+- `mediaProfiler.imageBucketTimings.*.freshReadyHistogramMs` counts fresh image set-to-ready times in 6 bins (under 100 ms, 100–249, 250–499, 500–999, 1000–1999, 2000+); `freshReadyOver1000Ms` counts long waits. Fresh means a measured hover interval of at least 5 ms, **not** a confirmed cold download.
+- No new network calls, media URL identifiers, image processing, or source downgrades. Byte-size timing remains best-effort and cross-origin limited.
+
+**Test:** In a separate Firefox profile, capture a fresh session for Fast, Balanced with optional idle override, and Responsive with optional idle override on Flickr, Wikimedia and Reddit. Export each JSON and also report whether preview popups felt unwanted or any videos failed. `cancelled` is not by itself an unintended-popup metric. Stop capture to restore normal preferences.
+
+
+---
+
+# 0.12.7-dev10 — Opt-in idle-delay test and fresh-image diagnostics
+
+- Added opt-in per-capture idle-only delay override for Balanced and Responsive modes.
+- Added fresh-hover and resource-observability per-resolution image buckets.
+- Changed media profiler marker to media-v1.3.
+
+# Changelog
+
+## 0.12.7-dev9 — Explain hover exclusions & profile image readiness by size
+
+- Expanded controlled hover A/B diagnostics to count all ordinary/special timer decisions and export fixed-vocabulary exclusion reasons, without target URLs.
+- Fixed over-conservative global `waitHide` eligibility exclusion: normal hovers may participate in diagnostic hover caps while actual hide/animation transitions continue using their configured delay.
+- Image-size bucket aggregates now include average/max set-to-ready and average load-to-visible timing; quality and source selection remain unchanged.
+- Existing tests preserved; new dev9 validation covers capped and excluded delay paths plus 12+ MP aggregation.
+
+## 0.12.7-dev8 — Cross-site hover experiment + media profiling
+
+- Preserved dev8 diagnostics and hover test modes; previous dev8 changes remain available.

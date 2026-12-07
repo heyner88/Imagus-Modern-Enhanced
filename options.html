@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+
+<head>
+	<meta charset="utf-8">
+	<title>:: Imagus mod ::</title>
+	<link rel="shortcut icon" href="./icon-18.png">
+	<link rel="stylesheet" href="./css/default.css">
+	<link id="theme_stylesheet" rel="stylesheet" href="./css/LIGHT_MODERN.css">
+	<script src="./includes/app.js"></script>
+	<script src="./js/options.js"></script>
+	<script src="./js/sieve-search.js"></script>
+	<script src="./js/SieveUI.js"></script>
+</head>
+
+<body spellcheck="false">
+	<header id="settings_header">
+		<div class="brand">
+			<img src="./icon-18.png" alt="">
+			<div>
+				<strong>Imagus Modern</strong>
+				<span>Preferences and customization</span>
+			</div>
+		</div>
+		<div id="settings_status" role="status">All changes saved</div>
+	</header>
+	<nav id="nav_menu">
+		<a href="#settings" data-lng="SC_PREFS"></a>
+		<a href="#tools" data-lng="SHORTCUTS"></a>
+		<a href="#sieve" data-lng="NAV_SIEVE"></a>
+		<a href="#grants" data-lng="NAV_GRANTS"></a>
+		<a href="#info" data-lng="NAV_INFO"></a>
+	</nav>
+
+	<form action="#" method="post" autocomplete="off">
+		<div id="right_panel">
+			<aside>
+				<a href="https://www.reddit.com/r/imagus/" class="logo" target="_blank"></a>
+				<b id="app_version"></b>
+				<hr>
+				<div class="op_buttons">
+					<button id="reset_button" type="reset" data-lng="BUTTON_RESET">🔄 </button>
+					<button id="save_button" type="submit" data-lng="BUTTON_SAVE">💾 </button>
+				</div>
+				<div class="advanced">
+					<input type="checkbox" id="tls_advanced" name="tls_advanced">
+					<label for="tls_advanced" class="checkbox"></label>
+					<label for="tls_advanced" data-lng="ADVANCED"></label>
+				</div>
+				<div class="imexport">
+					<button type="button" id="import" data-lng="PREF_IMPORT">⬆️ </button>
+					<button type="button" id="export" data-lng="PREF_EXPORT">⬇️ </button>
+				</div>
+				<div class="search">
+					<input type="text" id="search_input" placeholder="Search settings..." data-lng="SEARCH">
+				</div>
+			</aside>
+		</div>
+
+		<section id="settings_sec">
+			<h2>⚙️ Main Settings</h2>
+			<a href="http://forum.ru-board.com/topic.cgi?forum=5&topic=50874&start=0&limit=1&m=7#1" target="_blank">
+				<h1 data-lng="MUST_READ"></h1>
+			</a>
+
+			<fieldset>
+				<legend>🎨 Appearance</legend>
+				<div class="prow">
+					<label for="hz_settingsCSS" data-lng="SETTINGS_CSS" title="Choose the color theme for the extension UI."></label>
+					<select id="hz_settingsCSS" name="hz_settingsCSS">
+						<option selected>LIGHT_MODERN</option>
+						<option>DARK_MODERN</option>
+						<option>HIGH_CONTRAST_MODERN</option>
+						<option>SYSTEM_MODERN</option>
+						<option>YELLOW-TREBUCHET_MS</option>
+						<option>LIGHT_GRAY-TREBUCHET_MS</option>
+						<option>DARK_GRAY-TREBUCHET_MS</option>
+						<option>DARK_GRAY-ARIAL_NARROW</option>
+						<option>default</option>
+					</select>
+				</div>
+				<div class="prow">
+					<label for="hz_uiDensity">Interface density</label>
+					<span>
+						<select id="hz_uiDensity" name="hz_uiDensity">
+							<option value="comfortable">Comfortable</option>
+							<option value="compact">Compact</option>
+						</select>
+					</span>
+				</div>
+				<div class="prow">
+					<label for="hz_uiAccent">Accent color</label>
+					<span><input id="hz_uiAccent" name="hz_uiAccent" type="color" value="#4f7cff"></span>
+				</div>
+			</fieldset>
+
+			<fieldset>
+				<legend>🖱️ Activation</legend>
+				<div class="prow tiptop">
+					<div class="tip" data-lng="HZ_ENDIS_TIP"></div>
+					<select name="hz_deactivate" class="fn number" title="Enable or disable the extension.">
+						<option value="0" data-lng="HZ_ENABLED"></option>
+						<option value="1" selected data-lng="HZ_DISABLED"></option>
+					</select>
+					<span class="clean" data-lng="HZ_ENDIS_WHEN"></span>
+					<select name="hz_actTrigger" class="fn" title="Choose the activation trigger (e.g., right mouse button, Shift, Control, Alt).">
+						<option value="0" data-lng="HZ_ENDIS_NONE"></option>
+						<option value="m2" data-lng="HZ_ENDIS_RIGHT_BUTTON"></option>
+						<option>Shift</option>
+						<option selected>Control</option>
+						<option>Alt</option>
+					</select>
+				</div>
+			</fieldset>
+
+			<fieldset>
+				<legend>⏱️ Timing</legend>
+				<div class="prow">
+					<label for="hz_delay" data-lng="HZ_DELAY" title="Delay (in ms) before the popup appears."></label>
+					<span>
+						<input id="hz_delay" name="hz_delay" type="number" step="100" min="0" max="5000" value="300">
+					</span>
+				</div>
+				<div class="prow tiptop advanced">
+					<label class="sub_opt" for="hz_delayOnIdle" data-lng="HZ_DELAYONIDLE" title="Only delay when the mouse is idle."></label>
+					<span>
+						<input id="hz_delayOnIdle" name="hz_delayOnIdle" type="checkbox" checked>
+						<label for="hz_delayOnIdle" class="checkbox"></label>
+					</span>
+				</div>
+			</fieldset>
+
+			<fieldset>
+				<legend>🧩 Behavior</legend>
+				<div class="prow">
+					<label for="hz_waitHide" data-lng="HZ_WAITHIDE" title="Wait before hiding the popup."></label>
+					<span>
+						<input id="hz_waitHide" name="hz_waitHide" type="checkbox">
+						<label for="hz_waitHide" class="checkbox"></label>
+					</span>
+				</div>
+				<div class="prow tiptop">
+					<div class="tip" data-lng="HZ_MARKONHOVER_TIP"></div>
+					<label for="hz_markOnHover" data-lng="HZ_MARKONHOVER" title="Choose the border style when hovering."></label>
+					<span>
+						<select id="hz_markOnHover" name="hz_markOnHover">
+							<option value="" data-lng="DISABLED"></option>
+							<option value="cr" data-lng="HZ_MARKONHOVER_CR"></option>
+							<option value="solid" data-lng="HZ_MARKONHOVER_O_SOLID"></option>
+							<option value="dashed" selected data-lng="HZ_MARKONHOVER_O_DASHED"></option>
+							<option value="dotted" data-lng="HZ_MARKONHOVER_O_DOTTED"></option>
+						</select>
+					</span>
+				</div>
+				<div class="prow tiptop advanced">
+					<div class="tip" data-lng="HZ_ZOOMRESIZED_TIP"></div>
+					<label for="hz_zoomresized" data-lng="HZ_ZOOMRESIZED" title="Set the zoom resize percentage."></label>
+					<span>
+						<output for="hz_zoomresized"></output>%
+						<input id="hz_zoomresized" name="hz_zoomresized" type="range" step="1" min="0" max="300" value="25">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_PRELOAD_TIP"></div>
+
+				<label for="hz_preload" data-lng="HZ_PRELOAD"></label>
+				<span>
+					<select id="hz_preload" name="hz_preload" class="number">
+						<option value="0" selected data-lng="HZ_PRELOAD_NO"></option>
+						<option value="1" data-lng="HZ_PRELOAD_MINIMAL"></option>
+						<option value="2" data-lng="HZ_PRELOAD_MOUSEOVER"></option>
+						<option value="3" data-lng="HZ_PRELOAD_PAGELOAD"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_HIRES_TIP"></div>
+
+				<label for="hz_hiRes" data-lng="HZ_HIRES"></label>
+				<span>
+					<input id="hz_hiRes" name="hz_hiRes" type="checkbox" checked>
+					<label for="hz_hiRes" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow tiptop advanced">
+				<div class="tip" data-lng="HZ_HIRESONFZ_TIP"></div>
+
+				<label class="sub_opt" for="hz_hiResOnFZ" data-lng="HZ_HIRESONFZ"></label>
+				<span>
+					<input id="hz_hiResOnFZ" name="hz_hiResOnFZ" type="number" step="0.2" min="0" max="100" value="3">
+				</span>
+			</div>
+
+			<div class="prow tiptop maxthon">
+				<div class="tip" data-lng="HZ_HISTORY_TIP"></div>
+
+				<label for="hz_history" data-lng="HZ_HISTORY"></label>
+				<span>
+					<input id="hz_history" name="hz_history" type="checkbox">
+					<label for="hz_history" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_mediaVolume" data-lng="HZ_MEDIAVOLUME"></label>
+				<span>
+					<input id="hz_mediaVolume" name="hz_mediaVolume" type="number" step="10" min="0" max="100"
+						value="40">
+				</span>
+			</div>
+
+			<fieldset class="feature_card">
+				<legend>Loader</legend>
+				<div class="prow">
+					<label for="hz_LDRpreset">Loader style</label>
+					<span><select id="hz_LDRpreset" name="hz_LDRpreset">
+					<option value="spinner">Spinner</option>
+					<option value="dots">Dots</option>
+					<option value="pulse">Pulse</option>
+					<option value="magecdn-ring">Ring</option>
+					<option value="magecdn-dots">Dots Rotate</option>
+					<option value="magecdn-blocks">Blocks Wave</option>
+					<option value="magecdn-clock">Clock</option>
+					<option value="none">None</option>
+					</select></span>
+				</div>
+				<div class="prow">
+					<label for="hz_LDRsrc">Custom loader image</label>
+					<span><input id="hz_LDRsrc" name="hz_LDRsrc" type="text" placeholder="Image URL or data:image/... URI"></span>
+				</div>
+				<div class="prow">
+					<label for="hz_LDRfile">Choose local image</label>
+					<span><input id="hz_LDRfile" type="file" accept="image/png,image/gif,image/svg+xml,image/webp,image/avif"></span>
+				</div>
+				<small class="field_hint">Leave empty to use the selected preset. Custom images work best as data:image SVG, PNG, GIF, or WebP values.</small>
+				<div class="prow"><label for="hz_LDRsize">Loader size</label><span><input id="hz_LDRsize" name="hz_LDRsize" type="number" min="16" max="120" value="42"></span></div>
+				<div class="prow"><label for="hz_LDRcolor">Loader color</label><span><input id="hz_LDRcolor" name="hz_LDRcolor" type="color" value="#4f7cff"></span></div>
+				<small class="field_hint">State colors are applied to the loader background: parsed page, media loading, media error, parse error, and JavaScript error.</small>
+				<div class="prow"><label for="hz_LDRstateResolved">Page parsed</label><span><input id="hz_LDRstateResolved" name="hz_LDRstateResolved" type="color" value="#deffcd"></span></div>
+				<div class="prow"><label for="hz_LDRstateLoading">Media loading</label><span><input id="hz_LDRstateLoading" name="hz_LDRstateLoading" type="color" value="#ffffff"></span></div>
+				<div class="prow"><label for="hz_LDRstateLoadError">Media load error</label><span><input id="hz_LDRstateLoadError" name="hz_LDRstateLoadError" type="color" value="#ffcccc"></span></div>
+				<div class="prow"><label for="hz_LDRstateResolveError">Page parse error</label><span><input id="hz_LDRstateResolveError" name="hz_LDRstateResolveError" type="color" value="#ffea80"></span></div>
+				<div class="prow"><label for="hz_LDRstateJsError">Rule JavaScript error</label><span><input id="hz_LDRstateJsError" name="hz_LDRstateJsError" type="color" value="#c8c8c8"></span></div>
+				<div class="prow"><label for="hz_LDRdelay">Loader delay</label><span><input id="hz_LDRdelay" name="hz_LDRdelay" type="number" min="0" max="2000" step="25" value="300"> ms</span></div>
+				<div class="prow"><label for="hz_LDRbgOpacity">Loader background opacity</label><span><input id="hz_LDRbgOpacity" name="hz_LDRbgOpacity" type="number" min="0" max="100" value="100"> %</span></div>
+				<div class="prow"><label for="hz_LDRblur">Background blur</label><span><input id="hz_LDRblur" name="hz_LDRblur" type="number" min="0" max="20" value="0"> px</span></div>
+				<div class="prow"><label for="hz_LDRanimate">Animate loader</label><span><input id="hz_LDRanimate" name="hz_LDRanimate" type="checkbox" checked><label for="hz_LDRanimate" class="checkbox"></label></span></div>
+				<div class="prow"><label for="hz_LDRreducedMotion">Reduce loader motion</label><span><input id="hz_LDRreducedMotion" name="hz_LDRreducedMotion" type="checkbox"><label for="hz_LDRreducedMotion" class="checkbox"></label></span></div>
+			</fieldset>
+
+			<div class="prow advanced">
+				<label for="hz_downloadTemplate">Download filename template</label>
+				<span>
+					<input id="hz_downloadTemplate" name="hz_downloadTemplate" type="text"
+						placeholder="{name}.{extension}" value="{name}.{extension}">
+				</span>
+			</div>
+			<div class="prow advanced">
+				<label for="hz_downloadQueueLimit">Download queue limit</label>
+				<span>
+					<input id="hz_downloadQueueLimit" name="hz_downloadQueueLimit" type="number" min="1" max="10" step="1" value="3">
+				</span>
+			</div>
+
+			<div class="prow advanced">
+				<label for="hz_scrollDelay" data-lng="HZ_SCROLLDELAY"></label>
+				<span>
+					<input id="hz_scrollDelay" name="hz_scrollDelay" type="number" step="25" min="0" max="1000"
+						value="0">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_PILEWHEEL_TIP"></div>
+
+				<label for="hz_pileWheel" data-lng="HZ_PILEWHEEL"></label>
+				<span>
+					<select id="hz_pileWheel" name="hz_pileWheel" class="number">
+						<option value="0" data-lng="DISABLED"></option>
+						<option value="1" selected data-lng="HZ_PILEWHEEL_ON"></option>
+						<option value="2" data-lng="HZ_PILEWHEEL_HORIZ_ONLY"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<label for="hz_pileCycle" data-lng="HZ_PILECYCLE"></label>
+				<span>
+					<input id="hz_pileCycle" name="hz_pileCycle" type="checkbox">
+					<label for="hz_pileCycle" class="checkbox"></label>
+				</span>
+			</div>
+
+			<h4 data-lng="HZ_CAPTION"></h4>
+
+			<div class="prow advanced">
+				<label for="hz_capStyle" data-lng="HZ_CAP_STYLE"></label>
+				<span>
+					<select id="hz_capStyle" name="hz_capStyle" class="number">
+						<option value="0" selected data-lng="HZ_CAP_STYLE_DARK"></option>
+						<option value="1" data-lng="HZ_CAP_STYLE_LIGHT"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_capPos" data-lng="HZ_CAP_POS"></label>
+				<span>
+					<select id="hz_capPos" name="hz_capPos" class="number">
+						<option value="0" selected data-lng="HZ_CAP_TOP"></option>
+						<option value="1" data-lng="HZ_CAP_BOTTOM"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_capWrapByDef" data-lng="HZ_CAPWRAPBYDEF"></label>
+				<span>
+					<input id="hz_capWrapByDef" name="hz_capWrapByDef" type="checkbox">
+					<label for="hz_capWrapByDef" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_capText" data-lng="HZ_CAP_TEXT"></label>
+				<span>
+					<input id="hz_capText" name="hz_capText" type="checkbox" checked>
+					<label for="hz_capText" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow advanced">
+				<label for="hz_capLinkText" class="sub_opt" data-lng="HZ_CAP_LINKTEXT"></label>
+				<span>
+					<input id="hz_capLinkText" name="hz_capLinkText" type="checkbox" checked>
+					<label for="hz_capLinkText" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow advanced">
+				<label for="hz_capWH" data-lng="HZ_CAP_WH"></label>
+				<span>
+					<input id="hz_capWH" name="hz_capWH" type="checkbox">
+					<label for="hz_capWH" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow advanced firefox">
+				<label for="hz_capNoSBar" data-lng="HZ_CAP_NOSBAR"></label>
+				<span>
+					<input id="hz_capNoSBar" name="hz_capNoSBar" type="checkbox">
+					<label for="hz_capNoSBar" class="checkbox"></label>
+				</span>
+			</div>
+
+			<h4 data-lng="HZ_FULLZOOM"></h4>
+
+			<div class="prow tiptop advanced">
+				<div class="tip" data-lng="HZ_FZMODE_TIP"></div>
+
+				<label for="hz_fzMode" data-lng="HZ_FZMODE"></label>
+				<span>
+					<select id="hz_fzMode" name="hz_fzMode" class="number">
+						<option value="1" selected data-lng="HZ_FZMODE_FOLLOW"></option>
+						<option value="2" data-lng="HZ_FZMODE_DRAG"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_fzOnPress" data-lng="HZ_FZONPRESS"></label>
+				<span>
+					<select id="hz_fzOnPress" name="hz_fzOnPress" class="number">
+						<option value="0" data-lng="DISABLED"></option>
+						<option value="1" data-lng="HZ_FZONPRESS_CLICK"></option>
+						<option value="2" selected data-lng="HZ_FZONPRESS_LONG"></option>
+					</select>
+				</span>
+			</div>
+
+			<h4 data-lng="HZ_APPEARANCE"></h4>
+
+			<div class="prow">
+				<label for="hz_maxw" data-lng="HZ_MAXW"></label>
+				<span>
+					<input id="hz_maxw" name="hz_maxw" type="number" min="-1" max="5000" value="-1">
+				</span>
+			</div>
+			<div class="prow">
+				<label for="hz_maxh" data-lng="HZ_MAXH"></label>
+				<span>
+					<input id="hz_maxh" name="hz_maxh" type="number" min="-1" max="5000" value="-1">
+				</span>
+			</div>
+
+			<fieldset class="feature_card">
+				<legend>Image display</legend>
+				<div class="prow"><label for="hz_displayFit">Fit mode</label><span><select id="hz_displayFit" name="hz_displayFit"><option value="contain">Contain</option><option value="cover">Cover</option><option value="fill">Fill</option><option value="none">Original</option></select></span></div>
+				<div class="prow"><label for="hz_imageSmoothing">Image smoothing</label><span><input id="hz_imageSmoothing" name="hz_imageSmoothing" type="checkbox" checked><label for="hz_imageSmoothing" class="checkbox"></label></span></div>
+				<div class="prow"><label for="hz_backdropColor">Backdrop color</label><span><input id="hz_backdropColor" name="hz_backdropColor" type="color" value="#111827"></span></div>
+				<div class="prow"><label for="hz_backdropOpacity">Backdrop opacity</label><span><output for="hz_backdropOpacity" data-as_percent="on"></output>% <input id="hz_backdropOpacity" name="hz_backdropOpacity" type="range" min="0" max="1" step="0.05" value="0.35"></span></div>
+				<div class="prow"><label for="hz_backdropEnabled">Dim page behind popup</label><span><input id="hz_backdropEnabled" name="hz_backdropEnabled" type="checkbox"><label for="hz_backdropEnabled" class="checkbox"></label></span></div>
+				<div class="prow"><label for="hz_popupRadius">Popup corner radius</label><span><input id="hz_popupRadius" name="hz_popupRadius" type="number" min="0" max="32" value="8"> px</span></div>
+			</fieldset>
+
+			<fieldset class="feature_card">
+				<legend>Popup layout</legend>
+				<div class="prow"><label for="hz_popupLayout">Layout preset</label><span><select id="hz_popupLayout" name="hz_popupLayout"><option value="minimal">Minimal</option><option value="viewer">Media viewer</option><option value="gallery">Gallery</option><option value="developer">Developer</option></select></span></div>
+				<small class="field_hint">Viewer adds actions, Gallery adds album navigation, and Developer shows source details.</small>
+			</fieldset>
+
+			<fieldset class="feature_card">
+				<legend>Popup toolbar</legend>
+				<div class="prow"><label for="hz_toolbarStyle">Button labels</label><span><select id="hz_toolbarStyle" name="hz_toolbarStyle"><option value="icon-text">Icon and text</option><option value="icon-only">Icons only</option><option value="text-only">Text only</option></select></span></div>
+				<div class="prow"><label for="hz_toolbarOrder">Visible buttons and order</label><span><input id="hz_toolbarOrder" name="hz_toolbarOrder" type="text" value="prev,next,zoomOut,fit,zoomIn,pan,open,copy,download,fullscreen,pin"></span></div>
+				<small class="field_hint">Comma-separated actions: prev, next, zoomOut, fit, zoomIn, pan, open, copy, download, fullscreen, pin. Remove an action to hide it.</small>
+			</fieldset>
+
+			<fieldset class="feature_card">
+				<legend>Smart source fallback</legend>
+				<div class="prow"><label for="hz_smartFallback">Try alternate sources when loading fails</label><span><input id="hz_smartFallback" name="hz_smartFallback" type="checkbox" checked><label for="hz_smartFallback" class="checkbox"></label></span></div>
+				<div class="prow"><label for="hz_smartFallbackLimit">Maximum alternate sources</label><span><input id="hz_smartFallbackLimit" name="hz_smartFallbackLimit" type="number" min="1" max="6" value="4"></span></div>
+				<small class="field_hint">Uses lazy-load attributes, srcset, picture sources, and conservative URL variants.</small>
+			</fieldset>
+
+			<fieldset class="feature_card">
+				<legend>Popup effects</legend>
+				<div class="prow"><label for="hz_popupEffectEnabled">Enable popup effects</label><span><input id="hz_popupEffectEnabled" name="hz_popupEffectEnabled" type="checkbox" checked><label for="hz_popupEffectEnabled" class="checkbox"></label></span></div>
+				<div class="prow"><label for="hz_popupEffectFade">Fade in and out</label><span><input id="hz_popupEffectFade" name="hz_popupEffectFade" type="checkbox" checked><label for="hz_popupEffectFade" class="checkbox"></label></span></div>
+				<div class="prow"><label for="hz_popupEffectScale">Scale in and out</label><span><input id="hz_popupEffectScale" name="hz_popupEffectScale" type="checkbox" checked><label for="hz_popupEffectScale" class="checkbox"></label></span></div>
+				<div class="prow"><label for="hz_popupEffectDuration">Effect duration</label><span><input id="hz_popupEffectDuration" name="hz_popupEffectDuration" type="number" min="80" max="500" value="160"> ms</span></div>
+				<div class="prow"><label for="hz_popupEffectScaleFrom">Starting scale</label><span><input id="hz_popupEffectScaleFrom" name="hz_popupEffectScaleFrom" type="number" min="0.85" max="1" step="0.01" value="0.96"></span></div>
+				<div class="prow"><label for="hz_popupEffectReducedMotion">Reduce motion</label><span><input id="hz_popupEffectReducedMotion" name="hz_popupEffectReducedMotion" type="checkbox"><label for="hz_popupEffectReducedMotion" class="checkbox"></label></span></div>
+			</fieldset>
+
+			<div class="prow">
+				<label for="hz_placement" data-lng="HZ_PLACEMENT"></label>
+				<span>
+					<select id="hz_placement" name="hz_placement" class="number">
+						<option value="0" selected data-lng="HZ_PLACEMENT_CURCOR"></option>
+						<option value="1" data-lng="HZ_PLACEMENT_CURSIDE"></option>
+						<option value="4" data-lng="HZ_PLACEMENT_CURCENTER"></option>
+						<option value="2" data-lng="HZ_PLACEMENT_CENTER"></option>
+						<option value="3" data-lng="HZ_PLACEMENT_NOCOVER"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_FULLSPACE_TIP"></div>
+
+				<label for="hz_fullspace" class="sub_opt" data-lng="HZ_FULLSPACE"></label>
+				<span>
+					<input id="hz_fullspace" name="hz_fullspace" type="checkbox" checked>
+					<label for="hz_fullspace" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_move" data-lng="HZ_MOVE"></label>
+				<span>
+					<input id="hz_move" name="hz_move" type="checkbox" checked>
+					<label for="hz_move" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow advanced">
+				<label for="hz_follow" data-lng="HZ_FOLLOW"></label>
+				<span>
+					<input id="hz_follow" name="hz_follow" type="checkbox" checked>
+					<label for="hz_follow" class="checkbox"></label>
+				</span>
+			</div>
+			<div class="prow">
+
+				<label for="hz_cssdim" data-lng="HZ_CSSDIM"></label>
+				<span>
+					<input id="hz_cssdim" name="hz_cssdim" type="number" step="0.1" min="0.0" max="1.0" value="0.0">
+				</span>
+			</div>
+			<div class="prow tiptop advanced">
+				<!-- <div class="tip" data-lng="HZ_MINPOPUPDISTANCE_TIP"></div> -->
+
+				<label for="hz_minPopupDistance" data-lng="HZ_MINPOPUPDISTANCE"></label>
+				<span>
+					<output for="hz_minPopupDistance"></output>px
+					<input id="hz_minPopupDistance" name="hz_minPopupDistance" type="range" step="1" min="0" max="100"
+						value="20">
+				</span>
+			</div>
+
+			<div class="prow tiptop advanced">
+				<div class="tip" data-lng="HZ_HIDEIDLECURSOR_TIP"></div>
+
+				<label for="hz_hideIdleCursor" data-lng="HZ_HIDEIDLECURSOR"></label>
+				<span>
+					<input id="hz_hideIdleCursor" name="hz_hideIdleCursor" type="number" step="50" min="-1" max="5000"
+						value="500">
+				</span>
+			</div>
+
+			<div class="prow advanced">
+				<label for="hz_thumbAsBG" data-lng="HZ_THUMBASBG"></label>
+				<span>
+					<input id="hz_thumbAsBG" name="hz_thumbAsBG" type="checkbox">
+					<label for="hz_thumbAsBG" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow advanced">
+				<label class="sub_opt" data-lng="HZ_THUMBASBGMASK"></label>
+				<span>
+					<input name="hz_thumbAsBGColor" type="color" value="#c3c3c3">
+					<output for="hz_thumbAsBGOpacity" data-as_percent="on"></output>%
+					<input name="hz_thumbAsBGOpacity" type="range" step="0.01" min="0" max="0.95" value="0.3">
+				</span>
+			</div>
+
+			<div class="prow advanced">
+				<label for="hz_css" data-lng="HZ_CSS"></label>
+				<textarea id="hz_css" name="hz_css" rows="4"
+					class="cb">margin: 3px 3px 20px; background: #f8f8ff padding-box; border: 3px solid hsla(0,0%,95%,.6); border-radius: 2px; box-shadow: 0 0 2px #666</textarea>
+			</div>
+			<h3 data-lng="SAVEAS" class="advanced"></h3>
+			<div class="prow advanced">
+				<label for="hz_ext" data-lng="HZ_EXT"></label>
+				<textarea id="hz_ext" name="hz_ext" rows="1"
+					class="cb">gif|jpe?g|png|svg|webp|mp4|webm|ogv|mov|mp3|ogg|wav</textarea>
+			</div>
+			<div class="prow advanced">
+				<label for="hz_ext2" data-lng="HZ_EXT2"></label>
+				<textarea id="hz_ext2" name="hz_ext2" rows="10" class="cb">{
+	// images
+	"image/apng": "apng",
+	"image/avif": "avif",
+	"image/bmp": "bmp",
+	"image/gif": "gif",
+	"image/jpeg": "jpg",
+	"image/png": "png",
+	"image/svg+xml": "svg",
+	"image/tiff": "tiff",
+	"image/webp": "webp",
+
+	// audio
+	"audio/aac": "aac",
+	"audio/midi": "mid",
+	"audio/mpeg": "mp3",
+	"audio/ogg": "ogg",
+	"audio/opus": "opus",
+	"audio/wav": "wav",
+	"audio/webm": "webm",
+
+	// video
+	"video/mp4": "mp4",
+	"video/mpeg": "mpeg",
+	"video/ogg": "ogv",
+	"video/webm": "webm"
+}</textarea>
+			</div>
+			<div class="prow advanced">
+				<label for="hz_ext3" data-lng="HZ_EXT3"></label>
+				<textarea id="hz_ext3" name="hz_ext3" rows="5" class="cb">{
+	"img": "jpg",
+	"video": "mp4",
+	"audio": "mp3"
+}</textarea>
+			</div>
+			<h3 data-lng="TLS_SENDIMGTO" class="advanced"></h3>
+			<textarea name="tls_sendToHosts" rows="8" class="advanced"></textarea>
+		</section>
+
+		<section id="tools_sec">
+			<div class="prow advanced">
+				<label for="hz_scOffInInput" data-lng="HZ_SCOFFININPUT"></label>
+				<span>
+					<input id="hz_scOffInInput" name="hz_scOffInInput" type="checkbox" checked>
+					<label for="hz_scOffInInput" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow advanced">
+				<label for="tls_opzoom" data-lng="OP_ZOOM"></label>
+				<span>
+					<input id="tls_opzoom" name="tls_opzoom" type="checkbox">
+					<label for="tls_opzoom" class="checkbox"></label>
+				</span>
+			</div>
+			<ul class="sub_shortcuts">
+				<li class="tiptop">
+					<div class="tip" data-lng="HZ_NUMPAD_TIP"></div>
+					<label data-lng="HZ_NUMPAD"></label>
+					<span style="float: none;">
+						<input id="hz_numpad" name="hz_numpad" type="checkbox" />
+						<label for="hz_numpad" class="checkbox"></label>
+					</span>
+				</li>
+				<li><input id="keys_del" name="keys_del" value=""> <label for="keys_del" data-lng="HZ_SC_DEL"></label>
+				</li>
+				<li><input id="keys_hz-toggle" name="keys_hz-toggle" value="Alt+Shift+D"> <label for="keys_hz-toggle"
+						data-lng="HZ_SC_TOGGLE"></label></li>
+				<li><input id="keys_hz-preload" name="keys_hz-preload" value="Alt+Shift+L"> <label for="keys_hz-preload"
+						data-lng="HZ_SC_PRELOAD"></label></li>
+				<li><label for="keys_hz-fullZm"><input id="keys_hz-fullZm" name="keys_hz-fullZm" value="Z">,
+						<input id="keys_hz-fullZm2" name="keys_hz-fullZm2" value="Enter"> <span
+							data-lng="HZ_SC_FULLZOOM"></span></label></li>
+				<li><label for="keys_hz-fullSpace"><input id="keys_hz-fullSpace" name="keys_hz-fullSpace" value="F">
+						<span data-lng="HZ_SC_FULLSPACE"></span></label></li>
+				<li><label for="keys_hz-caption"><input id="keys_hz-caption" name="keys_hz-caption" value="C"> <span
+							data-lng="HZ_SC_CAPTION"></span></label></li>
+				<li><label for="keys_hz-open"><input id="keys_hz-open" name="keys_hz-open" value="O"> <span
+							data-lng="HZ_SC_OPEN"></span></label></li>
+				<li><label for="keys_hz-history"><input id="keys_hz-history" name="keys_hz-history" value="H"> <span
+							data-lng="HZ_SC_HISTORY"></span></label></li>
+				<li class="opera"><input id="keys_hz-save" name="keys_hz-save" value="Ctrl+S"> <label
+						data-lng="HZ_SC_SAVE"></label>
+					<span style="float: none;">
+						<input id="hz_save" name="hz_save" type="checkbox" />
+						<label for="hz_save" class="checkbox"></label>
+					</span><label data-lng="HZ_SAVE" style="float: none;"></label>
+				</li>
+				<li class="opera"><input id="keys_hz-copy" name="keys_hz-copy" value="Ctrl+C"> <label
+						data-lng="HZ_SC_COPY"></label></li>
+				<li><input id="keys_hz-reset" name="keys_hz-reset" value="Escape"> <label
+						data-lng="HZ_SC_RESET"></label></li>
+				<li><input id="keys_hz-zoomin" name="keys_hz-zoomin" value="Equal(Add)"> / <input id="keys_hz-zoomout"
+						name="keys_hz-zoomout" value="Minus"> <span data-lng="SC_ZOOMINOUT"></span></li>
+				<li><input id="keys_hz-grants" name="keys_hz-grants" value="Ctrl+G"> <label data-lng="HZ_SC_GRANTS"></label>
+				</li>
+				<li><input id="keys_hz-switchres" name="keys_hz-switchres" value="Tab"> <label
+						data-lng="HZ_SC_SWITCHRES"></label></li>
+				<li><input id="keys_hz-pin" name="keys_hz-pin" value="K"> <label for="keys_hz-pin">pin or unpin the popup</label></li>
+				<li style="list-style-type: none" class="shortcuts">
+					<label><input name="keys_prefs" value="P"> <span data-lng="SC_PREFS"></span></label>
+					<label><input name="keys_flipH" value="Q"> <span data-lng="SC_FLIPV"></span></label>
+					<label><input name="keys_flipV" value="W"> <span data-lng="SC_FLIPH"></span></label>
+					<label><input name="keys_rotL" value="E"> <span data-lng="SC_ROTL"></span></label>
+					<label><input name="keys_rotR" value="R"> <span data-lng="SC_ROTR"></span></label>
+					<label><input name="keys_mOrig" value="1"> <span data-lng="SC_MORIG"></span></label>
+					<label><input name="keys_mFit" value="2"> <span data-lng="SC_MFIT"></span></label>
+					<label><input name="keys_mFitW" value="3"> <span data-lng="SC_MFITW"></span></label>
+					<label><input name="keys_mFitH" value="4"> <span data-lng="SC_MFITH"></span></label>
+					<label><input name="keys_send" value="S"> <span data-lng="SC_SENDTO"></span></label>
+				</li>
+
+				<li style="list-style-type: none">
+					<h4>In album</h4>
+				</li>
+				<li><input id="keys_fw1" name="keys_fw1" value="Space">, <input id="keys_fw2" name="keys_fw2"
+						value="ArrowRight">, <input id="keys_fw3" name="keys_fw3" value="PageDown"> Step
+					forward(Shift=5x)</li>
+				<li><input id="keys_back1" name="keys_back1" value="Shift+Space">, <input id="keys_back2"
+						name="keys_back2" value="ArrowLeft">, <input id="keys_back3" name="keys_back3" value="PageUp">
+					Step backward(Shift=5x)</li>
+				<li><input id="keys_start" name="keys_start" value="Home">/<input id="keys_end" name="keys_end"
+						value="End"> Jump to start/end</li>
+				<li><input name="keys_jump" value="Shift+End">Jump to number, or search for captions</li>
+
+				<li style="list-style-type: none">
+					<h4>On media (audio/video)</h4>
+				</li>
+				<li><input id="keys_pl" name="keys_pl" value="Space"> Play/Pause</li>
+				<li><input id="keys_controls" name="keys_controls" value="Shift+Space"> Show/Hide controls</li>
+				<li><input id="keys_pip" name="keys_pip" value="I"> Picture-in-picture</li>
+				<li><input id="keys_loop" name="keys_loop" value="L"> Toggle loop</li>
+				<li><input id="keys_mute" name="keys_mute" value="M"> Toggle mute</li>
+				<li><input id="keys_vb" name="keys_vb" value="Ctrl+ArrowLeft">/<input id="keys_vfw" name="keys_vfw"
+						value="Ctrl+ArrowRight"> 5s back/forward(shift=15s)</li>
+				<li><input id="keys_up" name="keys_up" value="ArrowUp">/<input id="keys_down" name="keys_down"
+						value="ArrowDown"> Adjust volume(Shift=Speed)</li>
+				<li><input id="keys_stepup" name="keys_stepup" value="PageUp">/<input id="keys_stepdown"
+						name="keys_stepdown" value="PageDown">Frame-step for video (assumes 60fps), seek for audio (4s)
+				</li>
+			</ul>
+		</section>
+
+		<section id="sieve_sec">
+			<div class="prow advanced">
+				<label for="tls_sieveTrustedOnly">Trusted remote sieve only</label>
+				<span>
+					<input id="tls_sieveTrustedOnly" name="tls_sieveTrustedOnly" type="checkbox">
+					<label for="tls_sieveTrustedOnly" class="checkbox"></label>
+				</span>
+			</div>
+
+			<div class="prow advanced">
+				<label for="tls_sieveTrustedHash">Trusted SHA-256 hash (hex)</label>
+				<span>
+					<input id="tls_sieveTrustedHash" name="tls_sieveTrustedHash" type="text" placeholder="leave blank unless Trusted mode is enabled">
+				</span>
+			</div>
+			<div class="prow advanced">
+				<label for="tls_resolveLRUMax">Resolver cache size (entries)</label>
+				<span>
+					<input id="tls_resolveLRUMax" name="tls_resolveLRUMax" type="number" min="100" max="5000" step="50" value="500">
+				</span>
+			</div>
+			<li class="tiptop">
+				<div class="tip" data-lng="SIEVEKEEPADV_TIP"></div>
+				<label data-lng="SIEVEKEEPADV"></label>
+				<span style="float: none;">
+					<input id="hz_sievekeepadv" name="hz_sievekeepadv" type="checkbox" />
+					<label for="hz_sievekeepadv" class="checkbox"></label>
+				</span>
+			</li>
+			<div class="inpbutt">
+				<input id="sieve_search" tabindex="1" type="text" class="searchinput" maxlength="255" data-lng="SEARCH"
+					data-lngattr="placeholder">
+				<small id="sieve_count"></small>
+				<small id="sieve_date" style="margin-left: 100px;"></small>
+				<div class="action_buttons">
+					<span data-lng="SIV_BUTT_KEEP" data-lngattr="title">~</span>
+					<span data-lng="SIV_BUTT_NEW" data-lngattr="title">+</span>
+					<span data-lng="SIV_BUTT_DEL" data-lngattr="title">-</span>
+					<span data-lng="SIV_BUTT_TOGGLE" data-lngattr="title">&Oslash;</span>
+					<span data-lng="SIV_BUTT_IMP" data-lngattr="title">&darr;</span>
+					<span data-lng="SIV_BUTT_EXP" data-lngattr="title">&uarr;</span>
+					<span data-lng="SIV_BUTT_UPD" data-lngattr="title">&dArr;</span>
+					<span data-lng="DETAILS" data-lngattr="title">&#8801;</span>
+				</div>
+			</div>
+
+			<div class="sieve_filters">
+				<span><input id="sieve_search_regex" type="checkbox"><label for="sieve_search_regex" class="checkbox"></label> <label for="sieve_search_regex">Regular expression</label></span>
+				<label for="sieve_state">Show</label>
+				<select id="sieve_state"><option value="all">All rules</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select>
+				<small>Search rule names and fields, excluding notes. Bulk actions apply to selected rules, or visible rules when none are selected.</small>
+			</div>
+			<p id="sieve_status" role="status" aria-live="polite"></p>
+			<div id="sieve_tips" style="display:none">
+				<!-- <div class="prow tiptop">
+					<label for="tls_sieveAutoUpdate" data-lng="SIV_AUTOUPDATE"></label>
+					<span>
+						<input id="tls_sieveAutoUpdate" name="tls_sieveAutoUpdate" type="checkbox" checked>
+						<label for="tls_sieveAutoUpdate" class="checkbox"></label>
+					</span>
+				</div>
+
+				<hr> -->
+				<p data-lng="SIV_DETAILS"></p>
+			</div>
+
+			<div id="sieve_container" class="cf"></div>
+			<h3 class="container_info" data-lng="LOADING"></h3>
+		</section>
+
+		<section id="grants_sec">
+			<div class="inpbutt">
+				<!-- <input name="vw" type="checkbox">
+				<input name="hz" type="checkbox">
+
+				<input name="blall" type="checkbox">
+				<input name="rgx" type="checkbox">
+				<input name="site" type="text" placeholder="Site name or regular expression" data-lng="GRNT_" data-lngattr="placeholder">
+				<input name="site" type="text" placeholder="List of names for sieve rules (optional, separated by commas)" data-lng="GRNT_" data-lngattr="placeholder"> -->
+
+				<div class="action_buttons">
+					<!-- <span onclick="GrantsUI.add()" class="button" data-lng="GRNT_ADD" data-lngattr="title">+</span> -->
+					<span class="button" data-lng="DETAILS" data-lngattr="title">&#8801;</span>
+				</div>
+			</div>
+
+			<label>
+				<textarea id="grants" name="grants_" tabindex="1" data-lng="GRNT_RULEPERLINE"
+					data-lngattr="placeholder"></textarea>
+			</label>
+
+			<div id="grants_help" data-lng="GRNT_HELP"></div>
+		</section>
+
+		<section id="info_sec">
+
+			<h3></h3>
+			<pre id="app_installed" data-lng="APP_INSTALLED"></pre>
+			<pre id="app_updated" data-lng="APP_UPDATED"></pre>
+			<pre data-lng="APP_VERSIONINFO" data-lngargs="hl:href,style cl:href,target" data-hl-href="#info"
+				data-hl-style="text-decoration: line-through; color: silver"
+				data-cl-href="https://addons.mozilla.org/en-US/firefox/addon/imagus-mod/versions/"
+				data-cl-target="_blank"></pre>
+
+			<div class="tiptop tipvis">
+				<h3>Diagnostics</h3>
+			</div>
+			<div class="op_buttons">
+				<button type="button" id="diag_refresh">Refresh snapshot</button>
+				<button type="button" id="diag_copy">Copy snapshot</button>
+				<button type="button" id="diag_reset">Reset counters</button>
+			</div>
+			<textarea id="diag_snapshot" rows="8" readonly style="width: 100%; resize: vertical;"></textarea>
+            <div style="margin-top: 14px; padding: 12px; border: 1px solid #8885; border-radius: 6px;">
+                <h4>Optimization dashboard</h4>
+                <p>Shows effective runtime settings and compatibility with community Sieve updates. Monitoring is lightweight; no URLs or browsing histories are collected here.</p>
+                <button type="button" id="optimization_dashboard_refresh">Refresh dashboard</button>
+                <pre id="optimization_dashboard_status" role="status" style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
+                <p>Rule-load counters are temporary and reset if Firefox recreates the background page. Advanced video and preview measurements remain opt-in below.</p>
+            </div>
+            <div style="margin-top: 14px; padding: 10px; border: 1px solid #8885; border-radius: 6px;">
+                <h4>Fast Resolver — optional performance setting</h4>
+                <label><input id="fast_resolver_v2_enabled" type="checkbox"> Use 50 ms resolver scheduling for normal browsing</label>
+                <button type="button" id="fast_resolver_v2_refresh">Check status</button>
+                <pre id="fast_resolver_v2_status" role="status" style="white-space: pre-wrap;"></pre>
+                <p>Opt-in, defaults OFF. This affects eligible background-resolved media on all websites, not only Reddit or videos. It never changes the configured hover delay, site-specific resolver delay, or any Sieve rule. Reload website tabs after switching. Turn it off immediately if it causes premature requests or other regressions.</p>
+            </div>
+            <div style="margin-top: 14px; padding: 10px; border: 1px solid #8885; border-radius: 6px;">
+                <h4>Local Sieve optimization layer</h4>
+                <label><input id="sieve_overlay_enabled" type="checkbox"> Enable source-guarded async REDDIT_post optimization</label>
+                <button type="button" id="sieve_overlay_refresh">Check status</button>
+                <pre id="sieve_overlay_status" role="status" style="white-space: pre-wrap;"></pre>
+                <p>The community Sieve remains unmodified. If upstream changes the rule, the optimization is skipped automatically. After changing this setting, reload affected website tabs. This toggle does not control Fast Resolver diagnostic mode.</p>
+            </div>
+            <details style="margin-top: 14px;">
+                <summary>Developer diagnostics — video and preview timing</summary>
+                <div>
+                <h4>Diagnostic Video v1.1 — End-to-end video timing</h4>
+                <p>Choose a website tab, start capture, hover images on that tab, then read the results here. Captures measure the main frame only and reset when the page reloads.</p>
+                <div class="op_buttons">
+                    <select id="diag_v2_tab" aria-label="Website tab to measure" style="max-width: 65%;"></select>
+                    <button type="button" id="diag_v2_tabs">Reload tab list</button>
+                    <label for="diag_v2_mode">Capture experiment:</label>
+                    <select id="diag_v2_mode" aria-label="Resolver test mode">
+                        <option value="baseline">Baseline (normal timing)</option>
+                        <option value="fast">Fast resolver (50 ms; normal hover delay)</option>
+                        <option value="hoverBalanced">Balanced hover (250 ms cap; fast resolver)</option>
+                        <option value="hoverResponsive">Responsive hover (150 ms cap; fast resolver)</option>
+                    </select>
+                    <label for="diag_v2_idle_override"><input type="checkbox" id="diag_v2_idle_override"> Temporarily override idle-only delay during Balanced / Responsive capture (experimental)</label>
+                    <button type="button" id="diag_v2_start">Start capture</button>
+                    <button type="button" id="diag_v2_read">Read capture</button>
+                    <button type="button" id="diag_v2_stop">Stop capture</button>
+                </div>
+                <pre id="diag_v2_status" role="status" style="white-space: pre-wrap;"></pre>
+                <textarea id="diag_v2_snapshot" rows="13" readonly style="width: 100%; resize: vertical;" aria-label="Diagnostic v2 results"></textarea>
+                <p>Compare baseline, 50 ms resolver scheduling, and optional hover-delay caps (only ordinary 250–700 ms waits; normal settings are restored on Stop). Video Startup Diagnostics v1 records native or embedded video loading, metadata, canplay, playing, stalls and buffering events, as well as existing resolver timings. No media URLs, rule source code or matching patterns are exported. Only check the idle override when deliberately testing: it temporarily suppresses idle-only timer rescheduling on the chosen tab during an active Balanced / Responsive capture. It does not alter saved settings. Stop capture to restore normal timing.</p>
+                </div>
+            </details>
+			<details style="margin-top: 8px;">
+				<summary>Advanced diagnostics</summary>
+				<label style="display: inline-block; margin: 8px 0;">
+					<input type="checkbox" id="diag_debug_mode"> Enable debug mode
+				</label>
+				<div class="op_buttons">
+					<button type="button" id="diag_selfcheck">Run self-check</button>
+				</div>
+				<pre id="diag_selfcheck_output" style="white-space: pre-wrap;"></pre>
+			</details>
+
+			<div class="tiptop tipvis">
+				<h3>Rule tester</h3>
+			</div>
+			<p>Preview which sieve rules match a URL. This does not execute rule code or make network requests.</p>
+			<div class="op_buttons">
+				<input type="url" id="rule_test_url" style="min-width: 55%;" placeholder="https://example.com/image.jpg">
+				<button type="button" id="rule_test_run">Test URL</button>
+			</div>
+			<pre id="rule_test_output" style="white-space: pre-wrap;"></pre>
+
+		</section>
+	</form>
+
+	<div id="importer">
+		<h3></h3>
+		<b>x</b>
+
+		<div class="op_buttons">
+			<span class="file_button"><input id="imprt_file" type="file"><span data-lng="IMPR_FROM_FILE"></span></span>
+			<button class="button" id="imprt_text" data-lng="IMPR_FROM_TEXT"></button>
+			<div>
+				<div>
+					<input type="checkbox" id="impr_chk_clear"> <label for="impr_chk_clear" class="checkbox"></label>
+					<label for="impr_chk_clear" data-lng="IMPR_CLEAR_DATA"></label>
+				</div>
+				<div>
+					<input type="checkbox" id="impr_chk_overwrite"> <label for="impr_chk_overwrite"
+						class="checkbox"></label> <label for="impr_chk_overwrite" data-lng="IMPR_OVERWRITE"></label>
+				</div>
+			</div>
+		</div>
+
+		<textarea></textarea>
+	</div>
+</body>

@@ -1,0 +1,91 @@
+{
+  "author": "Deathamns,TFW, Imagus Modern Contributors",
+  "background": {
+    "page": "background.html",
+    "persistent": false
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "includes/app.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "includes/content.js"
+      ],
+      "run_at": "document_end",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://*/search*"
+      ],
+      "include_globs": [
+        "https://www.google.*/search*"
+      ],
+      "js": [
+        "js/sp_gim.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://duckduckgo.com/*"
+      ],
+      "css": [
+        "css/sp_ddg.css"
+      ]
+    }
+  ],
+  "default_locale": "en",
+  "description": "Imagus Modern: Enhanced fork of the original Imagus extension. With a simple mouse-over you can enlarge and display images/videos from links. Now with optimizations, bug fixes, and more features.",
+  "homepage_url": "https://www.reddit.com/r/Imagus",
+  "browser_action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "128": "icon.png",
+      "18": "icon-18.png"
+    },
+    "default_title": "Imagus Modern Enhanced 0.12.7\nOpen quick actions"
+  },
+  "icons": {
+    "128": "icon.png",
+    "18": "icon-18.png"
+  },
+  "manifest_version": 2,
+  "name": "Imagus Modern (Enhanced)",
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "permissions": [
+    "*://*/*",
+    "storage",
+    "menus"
+  ],
+  "optional_permissions": [
+    "downloads",
+    "history"
+  ],
+  "version": "0.12.7",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "imagus-modern-enhanced@yourdomain.com",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "version_name": "0.12.7"
+}
