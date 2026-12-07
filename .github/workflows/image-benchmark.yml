@@ -1,0 +1,54 @@
+name: Image benchmark
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: browser-actions/setup-firefox@v1
+      - run: python -m pip install selenium==4.29.0 Pillow==11.1.0
+      - name: Package stable and candidate
+        run: |
+          mkdir -p dist
+          git archive --format=zip --output=dist/stable.zip v0.12.7
+          git archive --format=zip --output=dist/candidate.zip HEAD -- . ':!.github' ':!ci'
+      - name: Benchmark both versions on the same runner
+        run: |
+          python ci/image_benchmark.py dist/stable.zip
+          mv reports/image-benchmark.json reports/stable.json
+          python ci/image_benchmark.py dist/candidate.zip
+          mv reports/image-benchmark.json reports/candidate.json
+      - name: Summarize comparison
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          s, c = [json.loads(Path(f'reports/{x}.json').read_text()) for x in ('stable','candidate')]
+          assert s['status'] == c['status'] == 'passed'
+          key = lambda g: (g['width'],g['height'],g['scenario'])
+          a,b = [{key(g):g for g in report['groups']} for report in (s,c)]
+          assert a.keys() == b.keys()
+          lines = ['## Image benchmark (informational)', '', '| Resolution | Scenario | Stable median ms | Candidate median ms | Change |', '|---|---|---:|---:|---:|']
+          for k in a:
+              x,y = a[k]['median_ms'],b[k]['median_ms']
+              lines.append(f'| {k[0]} × {k[1]} | {k[2]} | {x:.2f} | {y:.2f} | {(y/x-1)*100:+.1f}% |')
+          lines += ['', 'Five trials per group. Unique/repeated URLs are cache proxies, not verified cold/warm cache states. Sequential runs on a shared runner; latency differences are informational, not release gates.']
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write('\n'.join(lines))
+          Path('reports/comparison.md').write_text('\n'.join(lines))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: image-benchmark-reports
+          path: reports/
+          if-no-files-found: warn
