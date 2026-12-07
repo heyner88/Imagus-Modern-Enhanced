@@ -1,0 +1,3 @@
+# Firefox CI bootstrap
+
+The `v0.12.7` tag contains the original, unchanged 64-file stable source. The automation branch adds only CI files. GitHub Actions runs all existing Node tests, verifies manifest references and syntax, packages the tracked extension files, installs the package temporarily in headless Firefox, and attempts to display a controlled 24 MP original. The browser smoke test requires a first hosted run to validate its assumptions; it is not a completed benchmark. Artifacts include an unsigned ZIP and a JSON report/screenshot. The ZIP is a candidate, not a signed XPI or automatic stable release. No live websites or account credentials are needed. Next: repeatable cold/warm A/B benchmarks, Sieve validation and rollback tests, and human release approval.

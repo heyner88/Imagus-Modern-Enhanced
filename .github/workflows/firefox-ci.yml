@@ -1,0 +1,54 @@
+name: Firefox validation
+on:
+  pull_request:
+  push:
+    branches: [main, 'automation/**', 'dev/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run all regression tests and verify release
+        run: |
+          set -e
+          for test in tests/*.test.js; do node "$test"; done
+          node tools/verify-release.js
+      - name: Package tracked extension files
+        run: |
+          mkdir -p dist
+          git archive --format=zip --output=dist/imagus-firefox.zip HEAD -- . ':!.github' ':!ci'
+          unzip -t dist/imagus-firefox.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-candidate-${{ github.sha }}
+          path: dist/imagus-firefox.zip
+          if-no-files-found: error
+  firefox-smoke:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: browser-actions/setup-firefox@v1
+      - uses: actions/download-artifact@v4
+        with:
+          name: firefox-candidate-${{ github.sha }}
+          path: dist
+      - run: python -m pip install selenium==4.29.0 Pillow==11.1.0
+      - name: Install and exercise extension in real Firefox
+        run: python ci/firefox_smoke.py dist/imagus-firefox.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firefox-smoke-report-${{ github.sha }}
+          path: reports/
+          if-no-files-found: warn
