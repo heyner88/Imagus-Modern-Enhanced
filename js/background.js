@@ -270,6 +270,28 @@ var validateIncomingSieve = function (sieve) {
     return "";
 };
 
+// Keep rule order intact: it is significant to matching precedence.
+var buildSieveBackupHistory = function (items, current, candidate) {
+    var entries = [];
+    var seen = new Set();
+    var add = function (entry) {
+        if (!entry || !isSieveValid(entry.sieve)) return;
+        var key = JSON.stringify(entry.sieve);
+        if (seen.has(key)) return;
+        seen.add(key);
+        entries.push(entry);
+    };
+    if (isSieveValid(current) &&
+        JSON.stringify(current) !== JSON.stringify(candidate)) {
+        add({at: Date.now(), source: "pre_save", hash: "", sieve: current});
+    }
+    add(items.sieve_backup);
+    if (Array.isArray(items.sieve_backup_history)) {
+        items.sieve_backup_history.forEach(add);
+    }
+    return entries.slice(0, 5);
+};
+
 var saveSieveBackup = function (sieve, source, hash, callback) {
     if (!isSieveValid(sieve)) {
         if (typeof callback === "function") {
@@ -462,11 +484,6 @@ var updateSieve = function (localUpdate, callback) {
         var modlist = items.modlist || [];
 
         if (localSieve) {
-            saveSieveBackup(
-                localSieve,
-                localUpdate ? "local_current" : "remote_current",
-                ""
-            );
             var keep = {};
 
             for (var i = 0; i < modlist.length; i++) {
@@ -822,14 +839,9 @@ var updatePrefs = function (sentPrefs, callback) {
         }
 
         if (sentPrefs.sieve) {
-            if (isSieveValid(items.sieve)) {
-                itemsToStore.sieve_backup = {
-                    at: Date.now(),
-                    source: "pre_save",
-                    hash: "",
-                    sieve: items.sieve,
-                };
-            }
+            var history = buildSieveBackupHistory(items, items.sieve, pendingSieve);
+            itemsToStore.sieve_backup_history = history;
+            if (history.length) itemsToStore.sieve_backup = history[0];
             itemsToStore.sieve = pendingSieve;
         }
 
@@ -871,7 +883,7 @@ var updatePrefs = function (sentPrefs, callback) {
     defPrefs.onload = function () {
         this.onload = null;
         defPrefs = JSON.parse(defPrefs.responseText);
-        cfg.get(Object.keys(defPrefs).concat(["sieve"]), onStoredPrefsReady);
+        cfg.get(Object.keys(defPrefs).concat(["sieve", "sieve_backup", "sieve_backup_history"]), onStoredPrefsReady);
     };
     defPrefs.send(null);
 };

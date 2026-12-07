@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname,"../js/background.js"),"utf8");
-const code = source.slice(source.indexOf("var isSieveValid = function"),source.indexOf("var validateIncomingSieve = function")) + source.slice(source.indexOf("var updatePrefs = function"),source.indexOf("var getRuleTestRegex = function"));
+const code = source.slice(source.indexOf("var isSieveValid = function"),source.indexOf("var validateIncomingSieve = function")) + source.slice(source.indexOf("var buildSieveBackupHistory = function"),source.indexOf("var saveSieveBackup = function")) + source.slice(source.indexOf("var updatePrefs = function"),source.indexOf("var getRuleTestRegex = function"));
 const old = {Old:{link:"old"}}, candidate={New:{link:"new"}};
 function run(fail, incoming=candidate) {
   const events=[], oldRuntime=[{link:"old"}], replies=[];
@@ -23,6 +23,7 @@ let a=run(false);
 assert.deepEqual(a.events,["save","activate"]);
 assert.deepEqual(a.saved.sieve,candidate);
 assert.deepEqual(a.saved.sieve_backup.sieve,old);
+assert.deepEqual(a.saved.sieve_backup_history.map(x=>x.sieve),[old]);
 a=run(true);
 assert.deepEqual(a.events,["save","error"]);
 assert.equal(a.retained,true);
