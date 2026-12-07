@@ -74,7 +74,8 @@ try:
                 const original = await read();
                 if (!original || !Object.keys(original).length) throw Error("Missing initial sieve");
                 const candidate = {...original, CI_Recovery_Fixture:{link:"^ci-recovery\\\\.invalid/",to:"        report['status'] = 'passed'"}};
-                await browser.runtime.sendMessage({cmd:"savePrefs",prefs:{sieve:candidate}});
+                // The legacy savePrefs command does not send an acknowledgment.
+                browser.runtime.sendMessage({cmd:"savePrefs",prefs:{sieve:candidate}}).catch(()=>{});
                 for(let i=0;i<100;i++){
                     const current=await read();
                     const data=await browser.storage.local.get("sieve_backup_history");
