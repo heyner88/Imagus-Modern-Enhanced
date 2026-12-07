@@ -302,7 +302,11 @@ var restoreSieveBackup = function (reason, callback) {
             return;
         }
 
-        updatePrefs({ sieve: backup.sieve }, function () {
+        updatePrefs({ sieve: backup.sieve }, function (result) {
+            if (result && result.ok === false) {
+                if (typeof callback === "function") callback(false);
+                return;
+            }
             console.warn(
                 app.name +
                     ": Restored sieve backup (" +
@@ -461,7 +465,7 @@ var updateSieve = function (localUpdate, callback) {
             saveSieveBackup(
                 localSieve,
                 localUpdate ? "local_current" : "remote_current",
-                sieveHash
+                ""
             );
             var keep = {};
 
@@ -506,9 +510,9 @@ var updateSieve = function (localUpdate, callback) {
 
             newSieve = tempSieve;*/
         } else {
-            updatePrefs({ sieve: newSieve }, function () {
+            updatePrefs({ sieve: newSieve }, function (result) {
                 if (typeof callback === "function")
-                    callback({ updated: newSieve, hash: sieveHash });
+                    callback(result && result.ok === false ? result : { updated: newSieve, hash: sieveHash });
             });
         }
 
@@ -709,6 +713,26 @@ var updatePrefs = function (sentPrefs, callback) {
         sentPrefs = {};
     }
 
+    var pendingSieve;
+    if (sentPrefs.sieve) {
+        try {
+            pendingSieve = typeof sentPrefs.sieve === "string" ? JSON.parse(sentPrefs.sieve) : sentPrefs.sieve;
+            if (!isSieveValid(pendingSieve)) throw new Error("Invalid sieve payload");
+            // Validate fields used by the runtime compiler without executing resolvers.
+            Object.keys(pendingSieve).forEach(function (name) {
+                var rule = pendingSieve[name];
+                if (!rule || typeof rule !== "object" || Array.isArray(rule)) throw new Error("Invalid rule record: " + name);
+                ["link", "img", "url", "to", "res"].forEach(function (field) {
+                    if (rule[field] != null && typeof rule[field] !== "string") throw new Error("Invalid rule field: " + name + "." + field);
+                });
+            });
+        } catch (ex) {
+            diagError("sieve_save_failed: " + ex.message);
+            if (typeof callback === "function") callback({ok: false, error: ex.message});
+            return;
+        }
+    }
+
     var defPrefs;
     var onStoredPrefsReady = function (items) {
         var needToUpdate, key, pref;
@@ -760,7 +784,8 @@ var updatePrefs = function (sentPrefs, callback) {
             }
         }
 
-        prefs_ = newPrefs;
+        // Publish preferences only after the storage callback succeeds.
+        if (prefs_ && prefs_.sieve) newPrefs.sieve = prefs_.sieve;
 
         // Migrate the original default G shortcut once. Users who already
         // changed it to another value keep their custom shortcut.
@@ -792,7 +817,7 @@ var updatePrefs = function (sentPrefs, callback) {
             }
 
             if (grants.length) {
-                prefs_.grants = grants;
+                newPrefs.grants = grants;
             }
         }
 
@@ -805,14 +830,20 @@ var updatePrefs = function (sentPrefs, callback) {
                     sieve: items.sieve,
                 };
             }
-            itemsToStore.sieve =
-                typeof sentPrefs.sieve === "string"
-                    ? JSON.parse(sentPrefs.sieve)
-                    : sentPrefs.sieve;
-            cacheSieve(itemsToStore.sieve);
+            itemsToStore.sieve = pendingSieve;
         }
 
+        // cfg.set serializes itemsToStore in place; keep the parsed candidate.
         cfg.set(itemsToStore, function () {
+            var storageError = chrome.runtime.lastError;
+            if (storageError) {
+                var message = storageError.message || "Storage write failed";
+                diagError("prefs_save_failed: " + message);
+                if (typeof callback === "function") callback({ok: false, error: message});
+                return;
+            }
+            prefs_ = newPrefs;
+            if (pendingSieve) cacheSieve(pendingSieve);
             if (!sentPrefs.sieve) {
                 cfg.get("sieve", function (prefs) {
                     if (prefs.sieve) {
@@ -840,7 +871,7 @@ var updatePrefs = function (sentPrefs, callback) {
     defPrefs.onload = function () {
         this.onload = null;
         defPrefs = JSON.parse(defPrefs.responseText);
-        cfg.get(Object.keys(defPrefs), onStoredPrefsReady);
+        cfg.get(Object.keys(defPrefs).concat(["sieve"]), onStoredPrefsReady);
     };
     defPrefs.send(null);
 };
