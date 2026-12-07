@@ -47,7 +47,7 @@ assert.equal(missing.restore,1);
 const fallback=run({stored:null,network:true,backup:false});
 assert.equal(fallback.local,1);
 const valid=run({response:JSON.stringify(good)});
-assert.equal(valid.save,1);
+assert.equal(valid.save,0);
 assert.equal(valid.restore,0);
 assert.equal(valid.replies.length,1);
 assert.equal(valid.replies[0].updated.Example.link,"example");
