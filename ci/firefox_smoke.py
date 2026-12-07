@@ -10,6 +10,7 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image
 from selenium import webdriver
+from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -32,8 +33,7 @@ try:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         options = webdriver.FirefoxOptions()
         options.add_argument('-headless')
-        options.add_argument('-remote-allow-system-access')
-        driver = webdriver.Firefox(options=options)
+        driver = webdriver.Firefox(options=options, service=Service(service_args=['--allow-system-access']))
         driver.set_window_size(1280, 900)
         report['firefox_version'] = driver.capabilities.get('browserVersion')
         addon = driver.install_addon(str(xpi), temporary=True)
