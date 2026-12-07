@@ -66,6 +66,66 @@ var sendBackgroundMessage = function (payload, callback) {
     });
 };
 
+var initSieveRecovery = function () {
+    var panel = $("sieve_recovery_panel"), list = $("sieve_recovery_list"),
+        summary = $("sieve_recovery_summary"), status = $("sieve_recovery_status"),
+        refresh = $("sieve_recovery_refresh");
+    if (!panel || panel.recoveryReady) return;
+    panel.recoveryReady = true;
+    var busy = false;
+    function lock(value) {
+        busy = value;
+        refresh.disabled = value;
+        list.querySelectorAll("button").forEach(function (button) { button.disabled = value; });
+    }
+    function load() {
+        if (busy) return;
+        lock(true);
+        status.textContent = "Loading recovery history...";
+        sendBackgroundMessage({cmd:"sieve_recovery_list"}, function (response,error) {
+            list.textContent = "";
+            lock(false);
+            if (error || !response || !response.ok) {
+                summary.textContent = "Recovery history unavailable.";
+                status.textContent = error || (response && response.error) || "Unable to load recovery history.";
+                return;
+            }
+            summary.textContent = response.activeCount + " saved rules · " + response.backups.length + "/5 recovery points";
+            status.textContent = response.backups.length ? "" : "No recovery points yet. Backups are created when saved rules change.";
+            response.backups.forEach(function (entry) {
+                var row = document.createElement("div"), label = document.createElement("span"),
+                    button = document.createElement("button");
+                row.className = "prow";
+                var date = new Date(entry.at);
+                label.textContent = (Number.isFinite(date.getTime()) ? date.toLocaleString() : "Unknown date") + " · " + entry.count + " rules";
+                button.type = "button";
+                button.textContent = "Restore";
+                button.onclick = function () {
+                    if (busy) return;
+                    if (!window.confirm("Restore this saved ruleset (" + entry.count + " rules)? Any unsaved edits in this settings tab will be discarded. Your current saved rules will be backed up. Continue?")) return;
+                    lock(true);
+                    status.textContent = "Restoring...";
+                    sendBackgroundMessage({cmd:"sieve_recovery_restore",index:entry.index,at:entry.at,count:entry.count},function (result,err) {
+                        if (err || !result || !result.ok) {
+                            lock(false);
+                            status.textContent = err || (result && result.error) || "Restoration failed.";
+                            return;
+                        }
+                        status.textContent = "Restored. Reloading settings; refresh open websites to apply the restored rules.";
+                        window.alert("Sieve restored. Reload open websites to apply the restored rules.");
+                        window.location.reload();
+                    });
+                };
+                row.appendChild(label);
+                row.appendChild(button);
+                list.appendChild(row);
+            });
+        });
+    }
+    refresh.onclick = load;
+    panel.addEventListener("toggle", function () { if (panel.open) load(); });
+};
+
 var refreshDiagSnapshot = function (callback) {
     sendBackgroundMessage({ cmd: "diag_get" }, function (response, error) {
         var text;
@@ -1198,6 +1258,8 @@ window.onhashchange = function () {
         processLNG([section]);
         section.style.display = "block";
     }
+
+    if (hash === "sieve") initSieveRecovery();
 
     if (hash === "info") {
         initDiagPanel();
