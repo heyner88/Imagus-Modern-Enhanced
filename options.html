@@ -676,6 +676,16 @@
 		</section>
 
 		<section id="sieve_sec">
+            <details class="feature_card" id="sieve_recovery_panel">
+                <summary>Sieve Recovery</summary>
+                <p class="field_hint">Restore a previously saved ruleset. Your current saved rules are backed up before restoration. Save or discard any pending edits first.</p>
+                <div class="prow">
+                    <span id="sieve_recovery_summary">Recovery history not loaded.</span>
+                    <button type="button" id="sieve_recovery_refresh">Refresh</button>
+                </div>
+                <div id="sieve_recovery_list"></div>
+                <p id="sieve_recovery_status" role="status" aria-live="polite"></p>
+            </details>
 			<div class="prow advanced">
 				<label for="tls_sieveTrustedOnly">Trusted remote sieve only</label>
 				<span>

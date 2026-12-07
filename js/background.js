@@ -1202,6 +1202,42 @@ var onMessage = function (ev, origin, postMessage) {
             });
             break;
 
+        case "sieve_recovery_list":
+        case "sieve_recovery_restore":
+            // Recovery is restricted to the extension's own options page.
+            if (!e.origin || e.origin.split(/[?#]/)[0] !== chrome.runtime.getURL("options.html")) {
+                e.postMessage({ok:false, error:"Recovery is available only in extension settings."});
+                break;
+            }
+            cfg.get(["sieve", "sieve_backup", "sieve_backup_history"], function (items) {
+                if (chrome.runtime.lastError) {
+                    e.postMessage({ok:false,error:"Unable to read recovery history."});
+                    return;
+                }
+                var history = buildSieveBackupHistory(items, null, null);
+                if (msg.cmd === "sieve_recovery_list") {
+                    e.postMessage({ok:true, activeCount:isSieveValid(items.sieve) ? Object.keys(items.sieve).length : 0,
+                        backups:history.map(function (entry,index) {
+                            return {index:index,at:entry.at,source:entry.source,count:Object.keys(entry.sieve).length};
+                        })});
+                    return;
+                }
+                var entry = Number.isInteger(msg.index) && history[msg.index];
+                if (!entry || entry.at !== msg.at || Object.keys(entry.sieve).length !== msg.count) {
+                    e.postMessage({ok:false,error:"Recovery history changed. Refresh and select again."});
+                    return;
+                }
+                updatePrefs({sieve:entry.sieve}, function (result) {
+                    if (result && result.ok === false) {
+                        e.postMessage(result);
+                        return;
+                    }
+                    resolveLRU.clear();
+                    e.postMessage({ok:true,reloadRequired:true});
+                });
+            });
+            break;
+
         case "settings_backup_create":
             getPreferenceSnapshot(backupPreferenceKeys, function (snapshot) {
                 chrome.storage.local.get("imagusSettingsBackups", function (items) {
