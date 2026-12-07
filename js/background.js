@@ -244,6 +244,32 @@ var isSieveValid = function (sieve) {
     );
 };
 
+// Incoming repository payloads must contain actual rule records. Keep the
+// legacy backup validator separate so recovery does not discard old custom rules.
+var validateIncomingSieve = function (sieve) {
+    if (!isSieveValid(sieve)) return "Invalid sieve payload";
+    var names = Object.keys(sieve);
+    for (var i = 0; i < names.length; i++) {
+        var name = names[i], rule = sieve[name];
+        if (name === "__proto__" || name === "constructor" || name === "prototype") {
+            return "Invalid rule name: " + name;
+        }
+        if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
+            return "Invalid rule record: " + name;
+        }
+        var fields = ["link", "img", "url", "to", "res", "note"];
+        for (var j = 0; j < fields.length; j++) {
+            var field = fields[j];
+            if (Object.prototype.hasOwnProperty.call(rule, field) &&
+                typeof rule[field] !== "string") {
+                return "Invalid rule field: " + name + "." + field;
+            }
+        }
+        if (!rule.link && !rule.img) return "Missing matcher: " + name;
+    }
+    return "";
+};
+
 var saveSieveBackup = function (sieve, source, hash, callback) {
     if (!isSieveValid(sieve)) {
         if (typeof callback === "function") {
@@ -510,14 +536,13 @@ var updateSieve = function (localUpdate, callback) {
         diagError("sieve_update_failed: " + errorMessage);
 
         if (!localUpdate) {
-            restoreSieveBackup(errorMessage, function (restored) {
-                if (!restored) {
-                    cfg.get("sieve", function (items) {
-                        if (!items.sieve) {
-                            updateSieve(true);
-                        }
-                    });
-                }
+            // A failed download has not changed the active rules. Never
+            // replace a valid stored ruleset with an older backup.
+            cfg.get("sieve", function (items) {
+                if (items && isSieveValid(items.sieve)) return;
+                restoreSieveBackup(errorMessage, function (restored) {
+                    if (!restored) updateSieve(true);
+                });
             });
         }
     };
@@ -526,6 +551,9 @@ var updateSieve = function (localUpdate, callback) {
         this.onload = null;
 
         try {
+            if (!localUpdate && (this.status < 200 || this.status >= 300)) {
+                throw new Error("HTTP " + this.status);
+            }
             if (!this.responseText) {
                 if (localUpdate) {
                     throw new Error("Empty local sieve response");
@@ -544,9 +572,8 @@ var updateSieve = function (localUpdate, callback) {
                 throw new Error("Failed to parse sieve JSON: " + parseEx.message);
             }
 
-            if (!isSieveValid(newSieve)) {
-                throw new Error("Invalid sieve payload");
-            }
+            var validationError = validateIncomingSieve(newSieve);
+            if (validationError) throw new Error(validationError);
 
             if (
                 !localUpdate &&
