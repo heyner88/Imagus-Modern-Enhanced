@@ -23,7 +23,7 @@ DWELLS=(100,200,240,280,850)
 TRIALS=5
 counts=Counter()
 lock=threading.Lock()
-report={"status":"failed","samples":[],"groups":[]}
+report={"status":"failed","samples":[],"groups":[],"switch_samples":[]}
 out=pathlib.Path(sys.argv[2])
 out.parent.mkdir(parents=True,exist_ok=True)
 driver=server=None
@@ -65,7 +65,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if urlsplit(self.path).path=="/ci-resolve":
             with lock: counts[self.path]+=1
-            time.sleep(.12)
+            # Slow fixture ensures a resolver is genuinely in flight at departure.
+            time.sleep(.7 if "switch-slow-" in self.path else .12)
             body=(f"http://127.0.0.1:{self.server.server_port}/original.jpg?"+urlsplit(self.path).query).encode()
             self.send_response(200)
             self.send_header("Content-Type","text/plain")
@@ -122,6 +123,7 @@ try:
         (root/"index.html").write_text("""<!doctype html><body style="padding:60px">
         <a href="original.jpg?warmup=1" id="warm"><img src="thumb.jpg" width="160" height="100"></a>
         <a href="original.jpg?trial=0" id="target" style="margin-left:80px"><img src="thumb.jpg" width="160" height="100"></a>
+        <a href="original.jpg?second=1" id="second" style="margin-left:80px"><img src="thumb.jpg" width="160" height="100"></a>
         <div id="away" style="position:fixed;right:30px;bottom:30px;width:100px;height:100px">Away</div></body>""")
         server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=tmp))
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -200,6 +202,95 @@ try:
                 "visible":len(times),"median_latency_ms":statistics.median(times) if times else None,
                 "late_visible":sum(s["visible_after_leave"] for s in rows),
                 "requests":sum(s["http_requests"] for s in rows)})
+        # Separate transition scenarios: actual pointer movement, not synthetic DOM events.
+        for mode in ("baseline","hoverAdaptive"):
+            for scenario in ("rapid_direct","rapid_network","inflight_leave","inflight_switch"):
+                for trial in range(TRIALS):
+                    base=f"http://127.0.0.1:{server.server_port}"
+                    key=f"switch-{mode}-{scenario}-{trial}"
+                    first_image="/original.jpg?trial="+key+"-a"
+                    second_image="/original.jpg?trial="+key+"-b"
+                    slow=scenario.startswith("inflight")
+                    network=scenario!="rapid_direct"
+                    resolver_path="/ci-resolve?trial="+("switch-slow-" if slow else "")+key+"-a"
+                    if slow: first_image="/original.jpg?trial=switch-slow-"+key+"-a"
+                    driver.get(base+"/index.html")
+                    away=driver.find_element(By.ID,"away")
+                    warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
+                    first=driver.find_element(By.CSS_SELECTOR,"#target img")
+                    second=driver.find_element(By.CSS_SELECTOR,"#second img")
+                    driver.execute_script("arguments[0].parentNode.href=arguments[1];arguments[2].parentNode.href=arguments[3]",first,base+(resolver_path if network else first_image),second,base+second_image)
+                    ActionChains(driver,duration=0).move_to_element(away).move_to_element(warm).perform()
+                    wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
+                    ActionChains(driver,duration=0).move_to_element(away).perform()
+                    time.sleep(.5)
+                    driver.execute_script("""document.documentElement.setAttribute('data-ci-hover-mode',arguments[0]);
+                    document.documentElement.setAttribute('data-ci-hover-override','false');
+                    document.documentElement.setAttribute('data-ci-hover-delay','300');
+                    document.dispatchEvent(new Event('ci-hover-mode'));""",mode)
+                    wait.until(lambda d:d.execute_script("return document.documentElement.getAttribute('data-ci-hover-ready')") == mode+":false")
+                    driver.execute_script("""
+                    const a=arguments[0],b=arguments[1],aURL=arguments[2],bURL=arguments[3];
+                    window.ciSwitch={enteredA:null,enteredB:null,leftA:null,seenA:[],seenB:[],other:0};
+                    a.addEventListener("pointerenter",()=>{window.ciSwitch.enteredA=performance.now()},{once:true});
+                    b.addEventListener("pointerenter",()=>{window.ciSwitch.enteredB=performance.now()},{once:true});
+                    const away=document.getElementById("away");
+                    document.addEventListener("pointermove",e=>{
+                        const t=window.ciSwitch,r=away.getBoundingClientRect(),rb=b.getBoundingClientRect();
+                        const inside=q=>e.clientX>=q.left&&e.clientX<q.right&&e.clientY>=q.top&&e.clientY<q.bottom;
+                        if(t.enteredA!==null&&t.leftA===null&&(inside(r)||inside(rb)))t.leftA=performance.now();
+                    },true);
+                    function poll(){
+                        const t=window.ciSwitch,now=performance.now();
+                        if(t.enteredA!==null){
+                            for(const img of document.images){
+                                const r=img.getBoundingClientRect();
+                                if(img.naturalWidth!==1200||img.naturalHeight!==800||!r.width||!r.height||!img.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
+                                if(img.currentSrc===aURL)t.seenA.push(now);
+                                else if(img.currentSrc===bURL)t.seenB.push(now);
+                                else t.other++;
+                            }
+                        }
+                        requestAnimationFrame(poll);
+                    }
+                    requestAnimationFrame(poll);
+                    """,first,second,base+first_image,base+second_image)
+                    # For in-flight scenarios wait for the server to actually receive A.
+                    # The 700ms response delay leaves time to move before completion.
+                    if slow:
+                        ActionChains(driver,duration=0).move_to_element(first).perform()
+                        def started(_):
+                            with lock: return counts[resolver_path]>0
+                        WebDriverWait(driver,3,poll_frequency=.02).until(started)
+                        with lock: before=counts[resolver_path]
+                        ActionChains(driver,duration=0).move_to_element(away if scenario=="inflight_leave" else second).perform()
+                    else:
+                        before=0
+                        ActionChains(driver,duration=0).move_to_element(first).pause(.1).move_to_element(second).perform()
+                    time.sleep(1.15)
+                    obs=driver.execute_script("return window.ciSwitch")
+                    with lock:
+                        a_requests=counts[first_image]
+                        b_requests=counts[second_image]
+                        resolver_requests=counts[resolver_path]
+                    sample={"mode":mode,"scenario":scenario,"trial":trial,"a_dwell_ms":obs["leftA"]-obs["enteredA"] if obs["leftA"] is not None and obs["enteredA"] is not None else None,
+                        "resolver_started_before_departure":before>0,"resolver_requests":resolver_requests,
+                        "a_image_requests":a_requests,"b_image_requests":b_requests,
+                        "a_visible":bool(obs["seenA"]),"b_visible":bool(obs["seenB"]),"other_visible_frames":obs["other"],
+                        "b_latency_ms":obs["seenB"][0]-obs["enteredB"] if obs["seenB"] and obs["enteredB"] is not None else None}
+                    report["switch_samples"].append(sample)
+                    print("Switch qualification:",json.dumps(sample),flush=True)
+                    assert sample["a_dwell_ms"] is not None,sample
+                    assert not sample["a_visible"] and obs["other"]==0,sample
+                    if slow:
+                        assert before>0 and sample["a_dwell_ms"]<850,sample
+                    else:
+                        assert sample["a_dwell_ms"]<220 and resolver_requests==0 and a_requests==0,sample
+                    if scenario=="inflight_leave":
+                        assert not sample["b_visible"] and b_requests==0,sample
+                    else:
+                        assert obs["enteredB"] is not None and sample["b_visible"] and b_requests>0,sample
+                    ActionChains(driver,duration=0).move_to_element(away).perform()
         # Compare like-for-like network hover medians on the same runner.
         baseline=next(g for g in report["groups"] if g["network"] and g["mode"]=="baseline" and g["dwell_ms"]==850)
         adaptive=next(g for g in report["groups"] if g["network"] and g["mode"]=="hoverAdaptive" and g["dwell_ms"]==850)
