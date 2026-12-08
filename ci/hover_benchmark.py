@@ -200,6 +200,14 @@ try:
                 "visible":len(times),"median_latency_ms":statistics.median(times) if times else None,
                 "late_visible":sum(s["visible_after_leave"] for s in rows),
                 "requests":sum(s["http_requests"] for s in rows)})
+        # Compare like-for-like network hover medians on the same runner.
+        baseline=next(g for g in report["groups"] if g["network"] and g["mode"]=="baseline" and g["dwell_ms"]==850)
+        adaptive=next(g for g in report["groups"] if g["network"] and g["mode"]=="hoverAdaptive" and g["dwell_ms"]==850)
+        delta=adaptive["median_latency_ms"]-baseline["median_latency_ms"]
+        report["network_latency_guard"]={"baseline_ms":baseline["median_latency_ms"],
+            "adaptive_ms":adaptive["median_latency_ms"],"delta_ms":delta,"max_regression_ms":100}
+        print("Network latency guard:",json.dumps(report["network_latency_guard"]),flush=True)
+        assert delta<=100,report["network_latency_guard"]
         report["status"]="passed"
         print("Hover benchmark:",json.dumps(report["groups"]),flush=True)
 except Exception as e:
