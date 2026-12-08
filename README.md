@@ -1,6 +1,6 @@
-# Imagus Modern Enhanced 0.12.8 RC1
+# Imagus Modern Enhanced 0.12.8 Stable
 
-Firefox release candidate focused on Sieve reliability. See RELEASE-NOTES.md for changes, qualification, installation and limitations. The 0.12.7 stable tag is unchanged.
+Firefox stable source release focused on Sieve reliability, promoted from RC1 following successful automated and owner-reported manual qualification. See RELEASE-NOTES.md for changes, qualification, installation and limitations. The 0.12.7 stable tag is unchanged.
 
 ---
 
