@@ -6,6 +6,10 @@ var prefs_ = {}, sieveResLocal;
 
 // LRU cache for resolved media URLs (key = original link URL, value = resolved result)
 var resolveLRU = new Map();
+// Distinguish event-page lifetimes as well as successive rule activations.
+var resolveCacheEpoch = Date.now().toString(36) + ':' + Math.random().toString(36).slice(2);
+var resolveCacheGeneration = 0;
+var getResolveCacheRevision = function () { return resolveCacheEpoch + ':' + resolveCacheGeneration; };
 var RESOLVE_LRU_MAX = 500;
 var pendingResolves = Object.create(null);
 var pendingResolveSeq = 0;
@@ -751,6 +755,8 @@ var activateCompiledSieve = function (compiled) {
     prefs_.sieve = compiled.rules;
     sieveResLocal = compiled.resolvers;
     sieveRuleNamesV2 = compiled.names;
+    resolveCacheGeneration++;
+    resolveLRU.clear();
     SieveOptimization.rebuilt();
 };
 
@@ -1519,6 +1525,7 @@ var onMessage = function (ev, origin, postMessage) {
                 m: null,
                 params: msg.params,
                 cache_url: msg.url,
+                cache_revision: getResolveCacheRevision(),
             };
 
             var rule = prefs_.sieve[data.params.rule.id];
@@ -1675,7 +1682,7 @@ var onMessage = function (ev, origin, postMessage) {
             // Content script sends this after successfully running a JS sieve function.
             // Store the result so future resolves for the same URL skip the XHR round-trip.
             var writeKey = makeResolveCacheKey(msg.url, msg.rule_id);
-            if (writeKey !== null && msg.cache) {
+            if (writeKey !== null && msg.cache && msg.cache_revision === getResolveCacheRevision()) {
                 try {
                     var parsedCache = JSON.parse(msg.cache);
                     putResolveCache(writeKey, parsedCache);
