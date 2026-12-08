@@ -206,6 +206,17 @@ var getResolveLRUMax = function () {
     return max;
 };
 
+// Refresh existing entries without evicting unrelated cached results.
+// Trim repeatedly if the configured capacity was reduced since the last write.
+var putResolveCache = function (key, value) {
+    resolveLRU.delete(key);
+    resolveLRU.set(key, value);
+    var max = getResolveLRUMax();
+    while (resolveLRU.size > max) {
+        resolveLRU.delete(resolveLRU.keys().next().value);
+    }
+};
+
 var normalizeHashHex = function (hash) {
     return String(hash || "")
         .trim()
@@ -1660,11 +1671,7 @@ var onMessage = function (ev, origin, postMessage) {
             if (msg.url && msg.cache) {
                 try {
                     var parsedCache = JSON.parse(msg.cache);
-                    if (resolveLRU.size >= getResolveLRUMax()) {
-                        // Evict the oldest (first) entry
-                        resolveLRU.delete(resolveLRU.keys().next().value);
-                    }
-                    resolveLRU.set(msg.url, parsedCache);
+                    putResolveCache(msg.url, parsedCache);
                 } catch (ex) {
                     diagInc("malformedCachePayload");
                     // Malformed cache payload — skip silently
