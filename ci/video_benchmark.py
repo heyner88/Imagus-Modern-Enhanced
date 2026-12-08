@@ -1,0 +1,173 @@
+"""Controlled native video benchmark; no production instrumentation."""
+import functools
+import json
+import pathlib
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+from PIL import Image
+from selenium import webdriver
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+
+out=pathlib.Path(sys.argv[2])
+out.parent.mkdir(parents=True,exist_ok=True)
+report={"status":"failed","samples":[],"groups":[]}
+requests=[]
+lock=threading.Lock()
+driver=server=None
+
+class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        parsed=urlsplit(self.path)
+        if parsed.path not in ("/fast.mp4","/tail.mp4"):
+            return super().do_GET()
+        data=(pathlib.Path(self.directory)/parsed.path[1:]).read_bytes()
+        start,end=0,len(data)-1
+        header=self.headers.get("Range")
+        if header:
+            m=re.fullmatch(r"bytes=(\d+)-(\d*)",header)
+            if not m or int(m[1])>=len(data):
+                self.send_response(416)
+                self.send_header("Content-Range",f"bytes */{len(data)}")
+                self.end_headers()
+                return
+            start=int(m[1])
+            end=min(end,int(m[2])) if m[2] else end
+        body=data[start:end+1]
+        record={"path":self.path,"range":header,"bytes_sent":0,"started":time.monotonic()}
+        with lock: requests.append(record)
+        if "slow=1" in parsed.query: time.sleep(.12)
+        try:
+            self.send_response(206 if header else 200)
+            self.send_header("Content-Type","video/mp4")
+            self.send_header("Accept-Ranges","bytes")
+            self.send_header("Content-Length",str(len(body)))
+            if header: self.send_header("Content-Range",f"bytes {start}-{end}/{len(data)}")
+            self.end_headers()
+            for offset in range(0,len(body),32768):
+                chunk=body[offset:offset+32768]
+                self.wfile.write(chunk)
+                with lock: record["bytes_sent"]+=len(chunk)
+                if "slow=1" in parsed.query: time.sleep(len(chunk)/(2*1024*1024))
+        except (BrokenPipeError,ConnectionResetError):
+            pass
+    def end_headers(self):
+        # Repeat URL is an identity comparison, not a verified warm-cache test.
+        self.send_header("Cache-Control","no-store")
+        super().end_headers()
+
+OBSERVE=r"""
+const target=arguments[0],url=arguments[1];
+window.ciVideo={hover:null,source:null,metadata:null,data:null,canplay:null,playing:null,frame:null,visible:null,waiting:0,stalled:0,errors:0,wrong:0};
+const t=window.ciVideo;
+target.addEventListener("pointerenter",()=>{t.hover=performance.now()},{once:true});
+function matches(v){return v instanceof HTMLVideoElement && (v.currentSrc===url||v.src===url);}
+for(const event of ["loadstart","loadedmetadata","loadeddata","canplay","playing","waiting","stalled","error"]){
+ document.addEventListener(event,e=>{
+  const v=e.target;
+  if(!matches(v)||t.hover===null)return;
+  const now=performance.now();
+  const fields={loadstart:"source",loadedmetadata:"metadata",loadeddata:"data",canplay:"canplay",playing:"playing"};
+  const k=fields[event];
+  if(k&&t[k]===null)t[k]=now;
+  if(event==="waiting")t.waiting++;
+  if(event==="stalled")t.stalled++;
+  if(event==="error")t.errors++;
+ },true);
+}
+let registered=null;
+function poll(){
+ if(t.hover!==null){
+  for(const v of document.querySelectorAll("video")){
+   if(!matches(v))continue;
+   if(registered!==v&&typeof v.requestVideoFrameCallback==="function"){
+    registered=v;
+    v.requestVideoFrameCallback(()=>{if(matches(v)&&t.frame===null)t.frame=performance.now();});
+   }
+   const r=v.getBoundingClientRect();
+   if(v.readyState>=2&&v.videoWidth===640&&v.videoHeight===360&&r.width>0&&r.height>0&&v.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&t.visible===null)t.visible=performance.now();
+  }
+ }
+ requestAnimationFrame(poll);
+}
+requestAnimationFrame(poll);
+"""
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp)
+        xpi=root/"candidate.xpi"
+        xpi.write_bytes(pathlib.Path(sys.argv[1]).read_bytes())
+        # Same encoded stream, different MP4 metadata placement.
+        subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=640x360:rate=30","-t","6","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-an",str(root/"tail.mp4")],check=True)
+        subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(root/"tail.mp4"),"-c","copy","-movflags","+faststart",str(root/"fast.mp4")],check=True)
+        Image.new("RGB",(160,90),(60,100,140)).save(root/"thumb.jpg")
+        Image.new("RGB",(1200,800),(60,100,140)).save(root/"warm.jpg")
+        (root/"index.html").write_text('<!doctype html><body style="padding:60px"><a href="warm.jpg" id="warm"><img src="thumb.jpg"></a><a href="fast.mp4" id="target" style="margin-left:100px"><img src="thumb.jpg"></a><div id="away" style="position:fixed;right:30px;bottom:30px;width:100px;height:100px">Away</div></body>')
+        server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=tmp))
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        options=webdriver.FirefoxOptions()
+        options.add_argument("-headless")
+        options.set_preference("media.autoplay.default",0)
+        driver=webdriver.Firefox(options=options)
+        driver.set_window_size(1280,900)
+        report["firefox_version"]=driver.capabilities.get("browserVersion")
+        driver.install_addon(str(xpi),temporary=True)
+        base=f"http://127.0.0.1:{server.server_port}"
+        wait=WebDriverWait(driver,15,poll_frequency=.04)
+        for layout in ("fast","tail"):
+            for slow in (False,True):
+                for repeat in (False,True):
+                    for trial in range(5):
+                        path=f"/{layout}.mp4?slow={int(slow)}&trial="+("repeat" if repeat else str(trial))
+                        driver.get(base+"/index.html")
+                        away=driver.find_element(By.ID,"away")
+                        warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
+                        target=driver.find_element(By.CSS_SELECTOR,"#target img")
+                        driver.execute_script("arguments[0].parentNode.href=arguments[1]",target,base+path)
+                        ActionChains(driver,duration=0).move_to_element(away).move_to_element(warm).perform()
+                        wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
+                        ActionChains(driver,duration=0).move_to_element(away).perform()
+                        time.sleep(.5)
+                        with lock: before=len(requests)
+                        driver.execute_script(OBSERVE,target,base+path)
+                        ActionChains(driver,duration=0).move_to_element(target).perform()
+                        wait.until(lambda d:d.execute_script("return window.ciVideo.visible!==null&&window.ciVideo.playing!==null"))
+                        # Verify actual playback progression, not just a playing event.
+                        wait.until(lambda d:d.execute_script("return Array.from(document.querySelectorAll('video')).some(v=>v.currentSrc===arguments[0]&&v.currentTime>=.25&&!v.paused)",base+path))
+                        obs=driver.execute_script("return window.ciVideo")
+                        ActionChains(driver,duration=0).move_to_element(away).perform()
+                        time.sleep(.65)
+                        with lock: rows=[dict(r) for r in requests[before:] if r["path"]==path]
+                        sample={"layout":layout,"slow":slow,"repeat":repeat,"trial":trial,
+                            "http_requests":len(rows),"range_requests":sum(bool(r["range"]) for r in rows),
+                            "bytes_sent":sum(r["bytes_sent"] for r in rows),"waiting":obs["waiting"],"stalled":obs["stalled"],"errors":obs["errors"]}
+                        for k in ("source","metadata","data","canplay","playing","frame","visible"):
+                            sample[k+"_ms"]=obs[k]-obs["hover"] if obs[k] is not None and obs["hover"] is not None else None
+                        report["samples"].append(sample)
+                        print("Video sample:",json.dumps(sample),flush=True)
+                        assert sample["visible_ms"] is not None and sample["playing_ms"] is not None and not obs["errors"],sample
+                        assert rows,sample
+                    group=[s for s in report["samples"] if (s["layout"],s["slow"],s["repeat"])==(layout,slow,repeat)]
+                    report["groups"].append({"layout":layout,"slow":slow,"repeat":repeat,"n":len(group),
+                        "visible_ms":statistics.median(s["visible_ms"] for s in group),
+                        "playing_ms":statistics.median(s["playing_ms"] for s in group),
+                        "http_requests":sum(s["http_requests"] for s in group),
+                        "range_requests":sum(s["range_requests"] for s in group),
+                        "bytes_sent":sum(s["bytes_sent"] for s in group)})
+        report["status"]="passed"
+        print("Video benchmark:",json.dumps(report["groups"]),flush=True)
+except Exception as e:
+    report["error"]=repr(e)
+    raise
+finally:
+    out.write_text(json.dumps(report,indent=2))
+    if driver: driver.quit()
+    if server: server.shutdown();server.server_close()
