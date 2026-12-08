@@ -271,19 +271,24 @@ var validateIncomingSieve = function (sieve) {
 };
 
 // Keep rule order intact: it is significant to matching precedence.
-var buildSieveBackupHistory = function (items, current, candidate) {
+var buildSieveBackupHistory = function (items, current, candidate, candidateModlist) {
     var entries = [];
     var seen = new Set();
     var add = function (entry) {
         if (!entry || !isSieveValid(entry.sieve)) return;
-        var key = JSON.stringify(entry.sieve);
+        var key = JSON.stringify([entry.sieve, Array.isArray(entry.modlist) ? entry.modlist : null]);
         if (seen.has(key)) return;
         seen.add(key);
         entries.push(entry);
     };
+    var currentModlist = Array.isArray(items.modlist) ? items.modlist : null;
+    var nextModlist = Array.isArray(candidateModlist) ? candidateModlist : currentModlist;
     if (isSieveValid(current) &&
-        JSON.stringify(current) !== JSON.stringify(candidate)) {
-        add({at: Date.now(), source: "pre_save", hash: "", sieve: current});
+        (JSON.stringify(current) !== JSON.stringify(candidate) ||
+         JSON.stringify(currentModlist) !== JSON.stringify(nextModlist))) {
+        var snapshot = {at: Date.now(), source: "pre_save", hash: "", sieve: current};
+        if (currentModlist) snapshot.modlist = currentModlist.slice();
+        add(snapshot);
     }
     add(items.sieve_backup);
     if (Array.isArray(items.sieve_backup_history)) {
@@ -324,7 +329,9 @@ var restoreSieveBackup = function (reason, callback) {
             return;
         }
 
-        updatePrefs({ sieve: backup.sieve }, function (result) {
+        var restoredPrefs = {sieve: backup.sieve};
+        if (Array.isArray(backup.modlist)) restoredPrefs.modlist = backup.modlist.slice();
+        updatePrefs(restoredPrefs, function (result) {
             if (result && result.ok === false) {
                 if (typeof callback === "function") callback(false);
                 return;
@@ -839,7 +846,7 @@ var updatePrefs = function (sentPrefs, callback) {
         }
 
         if (sentPrefs.sieve) {
-            var history = buildSieveBackupHistory(items, items.sieve, pendingSieve);
+            var history = buildSieveBackupHistory(items, items.sieve, pendingSieve, newPrefs.modlist);
             itemsToStore.sieve_backup_history = history;
             if (history.length) itemsToStore.sieve_backup = history[0];
             itemsToStore.sieve = pendingSieve;
@@ -1204,6 +1211,7 @@ var onMessage = function (ev, origin, postMessage) {
 
         case "sieve_recovery_list":
         case "sieve_recovery_restore":
+        case "sieve_recovery_export":
             // Recovery is restricted to the extension's own options page.
             if (!e.origin || e.origin.split(/[?#]/)[0] !== chrome.runtime.getURL("options.html")) {
                 e.postMessage({ok:false, error:"Recovery is available only in extension settings."});
@@ -1227,7 +1235,13 @@ var onMessage = function (ev, origin, postMessage) {
                     e.postMessage({ok:false,error:"Recovery history changed. Refresh and select again."});
                     return;
                 }
-                updatePrefs({sieve:entry.sieve}, function (result) {
+                if (msg.cmd === "sieve_recovery_export") {
+                    e.postMessage({ok:true,snapshot:entry});
+                    return;
+                }
+                var restoredPrefs = {sieve:entry.sieve};
+                if (Array.isArray(entry.modlist)) restoredPrefs.modlist = entry.modlist.slice();
+                updatePrefs(restoredPrefs, function (result) {
                     if (result && result.ok === false) {
                         e.postMessage(result);
                         return;
