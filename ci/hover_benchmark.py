@@ -66,7 +66,16 @@ OBSERVE=r"""
 const target=arguments[0], expected=arguments[1];
 window.ciHover={enter:null,leave:null,visible:null,wrong:0};
 target.addEventListener("pointerenter",()=>{window.ciHover.enter=performance.now()},{once:true});
-target.addEventListener("pointerleave",()=>{if(window.ciHover.enter!==null)window.ciHover.leave=performance.now()},{once:true});
+// A preview can cover the target and fire pointerleave without physical motion.
+// Measure the actual departure into the known neutral region instead.
+const away=document.getElementById("away");
+document.addEventListener("pointermove",event=>{
+ const t=window.ciHover, r=away.getBoundingClientRect();
+ if(t.enter!==null && t.leave===null && event.clientX>=r.left &&
+    event.clientX<r.right && event.clientY>=r.top && event.clientY<r.bottom){
+   t.leave=performance.now();
+ }
+},true);
 function poll(){
  const t=window.ciHover;
  if(t.enter!==null){
@@ -128,7 +137,7 @@ try:
                     obs=driver.execute_script("return window.ciHover")
                     assert obs["enter"] is not None and obs["leave"] is not None,obs
                     actual=obs["leave"]-obs["enter"]
-                    assert actual>0 and abs(actual-dwell)<180,(dwell,actual)
+                    assert actual>0 and abs(actual-dwell)<180,{"requested":dwell,"actual":actual,"observation":obs}
                     visible=obs["visible"] is not None
                     with lock: requests=counts[path]
                     sample={"mode":mode,"requested_dwell_ms":dwell,"actual_dwell_ms":actual,
