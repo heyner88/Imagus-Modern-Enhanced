@@ -8,6 +8,7 @@
         "actTrigger": "Control",
         "delay": 300,
         "delayOnIdle": true,
+        "adaptiveHover": false,
         "zoomresized": 25,
         "markOnHover": "dashed",
         "preload": 0,
