@@ -732,7 +732,39 @@ var cacheSieve = function (newSieve) {
     SieveOptimization.rebuilt();
 };
 
-var updatePrefs = function (sentPrefs, callback) {
+// Serialize preference read/modify/write operations in the background page.
+// Always release the queue on success or a reported failure.
+var updatePrefs = (function () {
+    var queue = [];
+    var busy = false;
+    function next() {
+        if (busy || !queue.length) return;
+        busy = true;
+        var job = queue.shift(), completed = false;
+        function finish(result) {
+            if (completed) return;
+            completed = true;
+            try {
+                if (typeof job.callback === "function") job.callback(result);
+            } finally {
+                busy = false;
+                next();
+            }
+        }
+        try {
+            applyPrefs(job.prefs, finish);
+        } catch (ex) {
+            if (completed) throw ex;
+            finish({ok:false,error:ex.message || String(ex)});
+        }
+    }
+    return function (sentPrefs, callback) {
+        queue.push({prefs:sentPrefs,callback:callback});
+        next();
+    };
+})();
+
+var applyPrefs = function (sentPrefs, callback) {
     if (!sentPrefs) {
         sentPrefs = {};
     }
@@ -759,6 +791,10 @@ var updatePrefs = function (sentPrefs, callback) {
 
     var defPrefs;
     var onStoredPrefsReady = function (items) {
+        if (chrome.runtime.lastError) {
+            callback({ok:false,error:chrome.runtime.lastError.message || "Storage read failed"});
+            return;
+        }
         var needToUpdate, key, pref;
         var newPrefs = {};
         var itemsToStore = {};
@@ -862,13 +898,24 @@ var updatePrefs = function (sentPrefs, callback) {
                 return;
             }
             prefs_ = newPrefs;
-            if (pendingSieve) cacheSieve(pendingSieve);
+            try {
+                if (pendingSieve) cacheSieve(pendingSieve);
+            } catch (ex) {
+                callback({ok:false,error:"Saved preferences but runtime activation failed: " + ex.message});
+                return;
+            }
             if (!sentPrefs.sieve) {
                 cfg.get("sieve", function (prefs) {
-                    if (prefs.sieve) {
-                        cacheSieve(prefs.sieve);
-                    } else {
-                        updateSieve(true);
+                    try {
+                        if (chrome.runtime.lastError) throw new Error(chrome.runtime.lastError.message || "Storage read failed");
+                        if (prefs.sieve) {
+                            cacheSieve(prefs.sieve);
+                        } else {
+                            updateSieve(true);
+                        }
+                    } catch (ex) {
+                        callback({ok:false,error:ex.message || String(ex)});
+                        return;
                     }
 
                     if (typeof callback === "function") {
@@ -889,9 +936,20 @@ var updatePrefs = function (sentPrefs, callback) {
     defPrefs.open("GET", withBaseURI(document.baseURI, "defaults.jsn"), true);
     defPrefs.onload = function () {
         this.onload = null;
-        defPrefs = JSON.parse(defPrefs.responseText);
-        cfg.get(Object.keys(defPrefs).concat(["sieve", "sieve_backup", "sieve_backup_history"]), onStoredPrefsReady);
+        try {
+            defPrefs = JSON.parse(defPrefs.responseText);
+            cfg.get(Object.keys(defPrefs).concat(["sieve", "sieve_backup", "sieve_backup_history"]), function (items) {
+                try { onStoredPrefsReady(items); }
+                catch (ex) { callback({ok:false,error:ex.message || String(ex)}); }
+            });
+        } catch (ex) {
+            callback({ok:false,error:ex.message || String(ex)});
+        }
     };
+    defPrefs.onerror = defPrefs.ontimeout = function () {
+        callback({ok:false,error:"Unable to load default preferences"});
+    };
+    defPrefs.timeout = 30000;
     defPrefs.send(null);
 };
 
