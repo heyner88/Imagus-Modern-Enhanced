@@ -18,8 +18,8 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
-MODES=("baseline","hoverBalanced","hoverResponsive")
-DWELLS=(100,200,850)
+MODES=(("baseline",False),("hoverBalanced",False),("hoverBalanced",True),("hoverResponsive",True))
+DWELLS=(100,200,240,280,850)
 TRIALS=5
 counts=Counter()
 lock=threading.Lock()
@@ -35,8 +35,9 @@ def prepare(source,dest):
     doc.addEventListener("ci-hover-mode", function () {
         if (!cfg || !PVI.diagV2 || PVI.sievePending) return;
         var mode = doc.documentElement.getAttribute("data-ci-hover-mode");
-        PVI.diagV2.start(mode, mode !== "baseline");
-        doc.documentElement.setAttribute("data-ci-hover-ready", mode);
+        var override = doc.documentElement.getAttribute("data-ci-hover-override") === "true";
+        PVI.diagV2.start(mode, override);
+        doc.documentElement.setAttribute("data-ci-hover-ready", mode + ":" + override);
     });
 '''
     with zipfile.ZipFile(source) as src, zipfile.ZipFile(dest,"w") as dst:
@@ -112,10 +113,10 @@ try:
         report["firefox_version"]=driver.capabilities.get("browserVersion")
         driver.install_addon(str(xpi),temporary=True)
         wait=WebDriverWait(driver,15,poll_frequency=.05)
-        for mode in MODES:
+        for mode,override in MODES:
             for dwell in DWELLS:
                 for trial in range(TRIALS):
-                    key=f"{mode}-{dwell}-{trial}"
+                    key=f"{mode}-{override}-{dwell}-{trial}"
                     path="/original.jpg?trial="+key
                     base=f"http://127.0.0.1:{server.server_port}"
                     driver.get(base+"/index.html")
@@ -129,8 +130,9 @@ try:
                     ActionChains(driver,duration=0).move_to_element(away).perform()
                     time.sleep(.5)
                     driver.execute_script("""document.documentElement.setAttribute('data-ci-hover-mode',arguments[0]);
-                    document.dispatchEvent(new Event('ci-hover-mode'));""",mode)
-                    wait.until(lambda d:d.execute_script("return document.documentElement.getAttribute('data-ci-hover-ready')") == mode)
+                    document.documentElement.setAttribute('data-ci-hover-override',String(arguments[1]));
+                    document.dispatchEvent(new Event('ci-hover-mode'));""",mode,override)
+                    wait.until(lambda d:d.execute_script("return document.documentElement.getAttribute('data-ci-hover-ready')") == mode+':'+str(override).lower())
                     driver.execute_script(OBSERVE,target,base+path)
                     ActionChains(driver,duration=0).move_to_element(target).pause(dwell/1000).move_to_element(away).perform()
                     time.sleep(.65)
@@ -140,7 +142,7 @@ try:
                     assert actual>0 and abs(actual-dwell)<180,{"requested":dwell,"actual":actual,"observation":obs}
                     visible=obs["visible"] is not None
                     with lock: requests=counts[path]
-                    sample={"mode":mode,"requested_dwell_ms":dwell,"actual_dwell_ms":actual,
+                    sample={"mode":mode,"idle_override":override,"requested_dwell_ms":dwell,"actual_dwell_ms":actual,
                         "trial":trial,"visible":visible,"visible_after_leave":visible and obs["visible"]>obs["leave"],
                         "latency_ms":obs["visible"]-obs["enter"] if visible else None,
                         "wrong_visible_frames":obs["wrong"],"http_requests":requests}
@@ -148,9 +150,9 @@ try:
                     print(json.dumps(sample),flush=True)
                     assert obs["wrong"]==0,sample
                     if dwell==850: assert visible and not sample["visible_after_leave"],sample
-                rows=[s for s in report["samples"] if s["mode"]==mode and s["requested_dwell_ms"]==dwell]
+                rows=[s for s in report["samples"] if s["mode"]==mode and s["idle_override"]==override and s["requested_dwell_ms"]==dwell]
                 times=[s["latency_ms"] for s in rows if s["visible"]]
-                report["groups"].append({"mode":mode,"dwell_ms":dwell,"n":len(rows),
+                report["groups"].append({"mode":mode,"idle_override":override,"dwell_ms":dwell,"n":len(rows),
                     "median_actual_dwell_ms":statistics.median(s["actual_dwell_ms"] for s in rows),
                     "visible":len(times),"median_latency_ms":statistics.median(times) if times else None,
                     "late_visible":sum(s["visible_after_leave"] for s in rows),
