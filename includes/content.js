@@ -7043,7 +7043,7 @@ function colorWithAlpha(value, alpha, fallback) {
                             if (PVI.diagV2.active) PVI.diagV2.asyncEnd(trg);
                             if (!cfg || !cfg.sieve || cfg.sieve[d.params.rule.id] !== rule || trg.isConnected === false) return;
                             if (cfg.tls.sieveCacheRes && !d.params.rule.skip_resolve && media && typeof d.cache_url === "string") {
-                                Port.send({cmd: "resolve_cache", url: d.cache_url, cache: JSON.stringify(media), rule_id: d.params.rule.id});
+                                Port.send({cmd: "resolve_cache", url: d.cache_url, cache_revision: d.cache_revision, cache: JSON.stringify(media), rule_id: d.params.rule.id});
                             }
                             PVI.resolving[d.id] = trg;
                             return PVI.onMessage(Object.assign({}, d, {m: media, cache: true}));
@@ -7068,6 +7068,7 @@ function colorWithAlpha(value, alpha, fallback) {
                         Port.send({
                             cmd: "resolve_cache",
                             url: d.cache_url,
+                            cache_revision: d.cache_revision,
                             cache: JSON.stringify(d.m),
                             rule_id: d.params.rule.id,
                         });
