@@ -7,7 +7,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,7 +26,7 @@ jobs:
           import json, os
           from pathlib import Path
           r=json.loads(Path('reports/hover-benchmark.json').read_text())
-          assert r['status']=='passed' and len(r['samples'])==200 and len(r['switch_samples'])==40 and len(r['transition_samples'])==20
+          assert r['status']=='passed' and len(r['samples'])==310 and len(r['switch_samples'])==80 and len(r['transition_samples'])==40
           lines=['## Hover mode comparison','','| Mode | Network resolver | Configured delay ms | Resolver requests | Idle override | Motion | Visible during motion | Requested dwell ms | Actual median dwell ms | Visible / trials | Median visible ms | Late previews | HTTP requests |','|---|---|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---:|']
           for g in r['groups']:
               latency=g['median_latency_ms']
