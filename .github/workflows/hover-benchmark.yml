@@ -1,0 +1,45 @@
+name: Hover benchmark
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: browser-actions/setup-firefox@v1
+      - run: python -m pip install selenium==4.29.0 Pillow==11.1.0
+      - name: Package and benchmark candidate
+        run: |
+          mkdir -p dist reports
+          git archive --format=zip --output=dist/candidate.zip HEAD -- . ':!.github' ':!ci'
+          python ci/hover_benchmark.py dist/candidate.zip reports/hover-benchmark.json
+      - name: Summarize mode comparison
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          r=json.loads(Path('reports/hover-benchmark.json').read_text())
+          assert r['status']=='passed' and len(r['samples'])==45
+          lines=['## Hover mode comparison','','| Mode | Requested dwell ms | Actual median dwell ms | Visible / trials | Median visible ms | Late previews | HTTP requests |','|---|---:|---:|---:|---:|---:|---:|']
+          for g in r['groups']:
+              latency=g['median_latency_ms']
+              label='—' if latency is None else f'{latency:.1f}'
+              lines.append(f"| {g['mode']} | {g['dwell_ms']} | {g['median_actual_dwell_ms']:.1f} | {g['visible']}/{g['n']} | {label} | {g['late_visible']} | {g['requests']} |")
+          lines += ['', 'Real Firefox pointer actions, five trials per mode and dwell. Baseline uses configured idle delay, experimental modes explicitly override it. Brief-dwell previews are synthetic pass-over proxies, not evidence of actual user intent. Temporary instrumentation only; no default change.']
+          summary='\n'.join(lines)
+          Path('reports/hover-comparison.md').write_text(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(summary)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hover-benchmark-reports
+          path: reports/
+          if-no-files-found: warn
