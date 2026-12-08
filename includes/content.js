@@ -50,6 +50,13 @@ function createResolverFetchPool() {
 }
 // End resolver fetch pool.
 
+// Optional production policy; no diagnostic capture is required.
+function adaptiveHoverDelay(enabled, delay, special, unresolved) {
+    return enabled === true && !special && !unresolved && Number.isFinite(delay) &&
+        delay >= 250 && delay <= 700 ? Math.min(delay, 250) : delay;
+}
+// End adaptive hover policy.
+
 function parseJSONSetting(value, fallback) {
     if (value && typeof value === "object") {
         return value;
@@ -6152,6 +6159,10 @@ function colorWithAlpha(value, alpha, fallback) {
                         : !Number.isFinite(delay) || delay < 250 ? "shortOrInvalidDelay"
                         : delay > 700 ? "longCustomDelay" : "ordinary";
                     delay = PVI.diagV2.hoverDelayFor(delay, hoverReason);
+                } else {
+                    delay = adaptiveHoverDelay(cfg.hz.adaptiveHover, delay,
+                        delay !== cfg.hz.delay || PVI.state === 2 || !!PVI.hideTime,
+                        src === null || !!(trg.IMGS_c_resolved && trg.IMGS_c_resolved.params));
                 }
                 if (delay) {
                     PVI.timers.preview = setTimeout(PVI.load, delay);
@@ -6403,6 +6414,10 @@ function colorWithAlpha(value, alpha, fallback) {
                     if (PVI.diagV2 && PVI.diagV2.adaptiveHoverActive && PVI.state !== 2 && !PVI.hideTime &&
                         PVI.TRG && PVI.SRC !== null && !(PVI.TRG.IMGS_c_resolved && PVI.TRG.IMGS_c_resolved.params)) {
                         idleDelay = PVI.diagV2.hoverDelayFor(idleDelay, "ordinary");
+                    } else if (!PVI.diagV2 || !PVI.diagV2.active) {
+                        idleDelay = adaptiveHoverDelay(cfg.hz.adaptiveHover, idleDelay,
+                            PVI.state === 2 || !!PVI.hideTime,
+                            !PVI.TRG || PVI.SRC === null || !!(PVI.TRG.IMGS_c_resolved && PVI.TRG.IMGS_c_resolved.params));
                     }
                     PVI.timers.preview = setTimeout(PVI.load, idleDelay);
                 }
