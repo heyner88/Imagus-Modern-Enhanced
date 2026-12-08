@@ -29,6 +29,7 @@ HARNESS=r"""
 (async()=>{
  const send=msg=>browser.runtime.sendMessage(msg);
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const pool=typeof createResolverFetchPool==="function"?createResolverFetchPool():((req,start,complete)=>{start(complete);return true;});
  try {
    // Wait for initial rule compilation in the real event page.
    let ready=false;
@@ -47,13 +48,19 @@ HARNESS=r"""
          let reply=await send({cmd:"resolve",id,url,params:{rule:{id:0,req_res:true},length:1,0:url}});
          let fetched=false;
          if(reply && reply.cmd==="resolving"){
-           const request=await fetch(reply.url,{method:reply.post_params?"POST":"GET",
-             headers:reply.post_params?{"Content-Type":"application/x-www-form-urlencoded"}:{},
-             body:reply.post_params||undefined,cache:"no-store"});
-           const txt=await request.text();
-           fetched=true;
-           reply=await send({cmd:"resolve2",req_id:reply.req_id,resolve_id:id,url:reply.url,
-             header:request.headers.get("Content-Type"),txt});
+           const transport=reply;
+           const payload=await new Promise(resolve=>{
+             fetched=pool(transport,async finish=>{
+               try{
+                 const request=await fetch(transport.url,{method:transport.post_params?"POST":"GET",
+                   headers:transport.post_params?{"Content-Type":"application/x-www-form-urlencoded"}:{},
+                   body:transport.post_params||undefined,cache:"no-store"});
+                 finish({header:request.headers.get("Content-Type"),txt:await request.text()});
+               }catch(e){finish({error:String(e)});}
+             },resolve);
+           });
+           if(payload.error) throw Error(payload.error);
+           reply=await send({cmd:"resolve2",req_id:transport.req_id,resolve_id:id,url:transport.url,...payload});
          }
          if(!reply||reply.cmd!=="resolved"||reply.id!==id) throw Error("Unexpected resolver response: "+JSON.stringify(reply));
          const hit=reply.cache===true;
@@ -134,7 +141,15 @@ def prepare(source,dest):
             p["tls"]["sieveAutoUpdate"]=False
             data=json.dumps(p).encode()
         target.writestr(entry,data)
-    target.writestr("ci-resolver-fixture.js",HARNESS)
+    # Use the actual production pooling helper when present. Stable has none.
+    source_code=original.read("includes/content.js").decode()
+    begin=source_code.find("function createResolverFetchPool()")
+    helper=""
+    if begin>=0:
+        end=source_code.index("// End resolver fetch pool.",begin)
+        helper=source_code[begin:end]
+    target.writestr("ci-resolver-fixture.js",helper+"\n"+HARNESS)
+    report["production_pool"]=bool(helper)
 
 try:
  with tempfile.TemporaryDirectory() as tmp:
@@ -164,6 +179,10 @@ try:
             rows=[s for s in report["samples"] if s["method"]==method and s["phase"]==phase]
             assert len(rows)==TRIALS*(3 if phase.startswith("concurrent") else 1)
             if phase in ("first","concurrent_distinct"): assert all(s["fetched"] and not s["hit"] for s in rows)
+            if phase=="concurrent_same" and method=="GET" and report["production_pool"]:
+                assert sum(s["fetched"] for s in rows)==TRIALS, rows
+            if phase=="concurrent_same" and method=="POST":
+                assert all(s["fetched"] for s in rows)
             if phase.startswith("concurrent"):
                 assert all(sorted(s["slot"] for s in rows if s["trial"]==i)==[0,1,2] for i in range(TRIALS))
             report["groups"].append({"method":method,"phase":phase,"n":len(rows),
