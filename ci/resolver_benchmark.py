@@ -42,11 +42,7 @@ HARNESS=r"""
    if(!ready) throw Error("Fixture Sieve not ready");
    const samples=[];
    let seq=0;
-   for(const method of ["GET","POST"]){
-     for(let i=0;i<10;i++){
-       const endpoint=location.origin+"/resolve?trial="+method+i;
-       const url=endpoint+(method==="POST"?" :id="+i:"");
-       for(const phase of ["first","repeat"]){
+   async function resolveOne(method,phase,i,url,slot=0){
          const id=seq++, start=performance.now();
          let reply=await send({cmd:"resolve",id,url,params:{rule:{id:0,req_res:true},length:1,0:url}});
          let fetched=false;
@@ -59,7 +55,7 @@ HARNESS=r"""
            reply=await send({cmd:"resolve2",req_id:reply.req_id,resolve_id:id,url:reply.url,
              header:request.headers.get("Content-Type"),txt});
          }
-         if(!reply||reply.cmd!=="resolved") throw Error("Unexpected resolver response: "+JSON.stringify(reply));
+         if(!reply||reply.cmd!=="resolved"||reply.id!==id) throw Error("Unexpected resolver response: "+JSON.stringify(reply));
          const hit=reply.cache===true;
          // The sole fixture rule returns its response text. Reproduce the
          // normal content-side write protocol, including the legacy URL join.
@@ -74,8 +70,27 @@ HARNESS=r"""
            const barrier=await send({cmd:"hello",need_sieve:false});
            if(!barrier||barrier.cmd!=="hello") throw Error("Cache write barrier failed");
          }
-         samples.push({method,phase,trial:i,ms:performance.now()-start,hit,fetched});
+
+         const sample={method,phase,trial:i,slot,ms:performance.now()-start,hit,fetched};
+         samples.push(sample);
          document.documentElement.dataset.resolverProgress=JSON.stringify(samples);
+         return sample;
+   }
+   for(const method of ["GET","POST"]){
+     for(let i=0;i<10;i++){
+       const endpoint=location.origin+"/resolve?trial="+method+i;
+       const url=endpoint+(method==="POST"?" :id="+i:"");
+       for(const phase of ["first","repeat"]) await resolveOne(method,phase,i,url);
+     }
+     // Three simultaneous cold operations; all begin before any result can
+     // be cached. Distinct endpoints are a negative control.
+     for(const phase of ["concurrent_same","concurrent_distinct"]){
+       for(let i=0;i<10;i++){
+         await Promise.all(Array.from({length:3},(_,slot)=>{
+           const endpoint=location.origin+"/resolve?trial="+method+"-"+phase+"-"+i+
+             (phase==="concurrent_distinct"?"-"+slot:"");
+           return resolveOne(method,phase,i,endpoint+(method==="POST"?" :id="+i:""),slot);
+         }));
        }
      }
    }
@@ -143,12 +158,14 @@ try:
     payload=json.loads(data)
     assert payload["ok"],payload
     report["samples"]=payload["samples"]
-    assert len(report["samples"])==4*TRIALS
+    assert len(report["samples"])==16*TRIALS
     for method in ("GET","POST"):
-        for phase in ("first","repeat"):
+        for phase in ("first","repeat","concurrent_same","concurrent_distinct"):
             rows=[s for s in report["samples"] if s["method"]==method and s["phase"]==phase]
-            assert len(rows)==TRIALS
-            if phase=="first": assert all(s["fetched"] and not s["hit"] for s in rows)
+            assert len(rows)==TRIALS*(3 if phase.startswith("concurrent") else 1)
+            if phase in ("first","concurrent_distinct"): assert all(s["fetched"] and not s["hit"] for s in rows)
+            if phase.startswith("concurrent"):
+                assert all(sorted(s["slot"] for s in rows if s["trial"]==i)==[0,1,2] for i in range(TRIALS))
             report["groups"].append({"method":method,"phase":phase,"n":len(rows),
                 "median_ms":statistics.median(s["ms"] for s in rows),
                 "hits":sum(s["hit"] for s in rows),"requests":sum(s["fetched"] for s in rows)})
