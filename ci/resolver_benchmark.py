@@ -68,9 +68,14 @@ HARNESS=r"""
          if(!hit){
            const write={cmd:"resolve_cache",url:typeof reply.cache_url==="string"?reply.cache_url:reply.params.url.join(""),
              rule_id:0,cache:JSON.stringify(media),cache_revision:reply.cache_revision};
-           await send(write).catch(()=>{});
+           // Cache writes are fire-and-forget in production. A subsequent
+           // acknowledged hello message acts as a processing barrier.
+           send(write).catch(()=>{});
+           const barrier=await send({cmd:"hello",need_sieve:false});
+           if(!barrier||barrier.cmd!=="hello") throw Error("Cache write barrier failed");
          }
          samples.push({method,phase,trial:i,ms:performance.now()-start,hit,fetched});
+         document.documentElement.dataset.resolverProgress=JSON.stringify(samples);
        }
      }
    }
@@ -128,7 +133,13 @@ try:
     report["firefox_version"]=driver.capabilities.get("browserVersion")
     driver.install_addon(str(xpi),temporary=True)
     driver.get(f"http://127.0.0.1:{server.server_port}/")
-    data=WebDriverWait(driver,90).until(lambda d:d.execute_script("return document.documentElement.dataset.resolverReport"))
+    try:
+        data=WebDriverWait(driver,90).until(lambda d:d.execute_script("return document.documentElement.dataset.resolverReport"))
+    except Exception:
+        partial=driver.execute_script("return document.documentElement.dataset.resolverProgress")
+        report["samples"]=json.loads(partial) if partial else []
+        print("Partial resolver samples:",json.dumps(report["samples"]),flush=True)
+        raise
     payload=json.loads(data)
     assert payload["ok"],payload
     report["samples"]=payload["samples"]
