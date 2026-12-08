@@ -10,6 +10,7 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image
 from selenium import webdriver
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
@@ -103,12 +104,28 @@ try:
             browser.storage.local.get("sieve").then(x=>done(!!JSON.parse(x.sieve).CI_Recovery_Fixture),()=>done(false));
         """)
         report["checks"].append({"name":"recovery_cancel_preserves_candidate","status":"passed"})
+        driver.execute_script('window.__ciBeforeRecoveryReload = true')
         restore.click()
         wait.until(EC.alert_is_present()).accept()
         alert = wait.until(EC.alert_is_present())
         assert "Sieve restored" in alert.text, alert.text
         alert.accept()
-        wait.until(EC.staleness_of(restore))
+        # Firefox can report a dead object instead of a stale element when
+        # the extension page reloads. Wait for the new document using a
+        # scalar marker, never a WebElement from the destroyed document.
+        def new_recovery_document(d):
+            try:
+                return d.execute_script("""
+                    return document.readyState === "complete" &&
+                        !window.__ciBeforeRecoveryReload &&
+                        !!document.querySelector("#sieve_recovery_panel") &&
+                        document.querySelector("#sieve_recovery_panel").recoveryReady === true;
+                """)
+            except WebDriverException as exc:
+                if "dead object" in str(exc).lower() or "document" in str(exc).lower():
+                    return False
+                raise
+        wait.until(new_recovery_document)
         wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR,"#sieve_recovery_panel summary"))).click()
         wait.until(lambda d: str(seeded["originalCount"])+" saved rules" in d.find_element(By.ID,"sieve_recovery_summary").text)
         restored = driver.execute_async_script("""
