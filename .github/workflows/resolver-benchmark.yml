@@ -1,0 +1,53 @@
+name: Resolver benchmark
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: browser-actions/setup-firefox@v1
+      - run: python -m pip install selenium==4.29.0
+      - name: Package pinned stable and candidate
+        run: |
+          mkdir -p dist reports
+          git archive --format=zip --output=dist/stable.zip d89451c1c978624f96baa6554f4af19183b18467
+          git archive --format=zip --output=dist/candidate.zip HEAD -- . ':!.github' ':!ci'
+      - name: Run both versions on same runner
+        run: |
+          python ci/resolver_benchmark.py dist/stable.zip reports/resolver-stable.json
+          python ci/resolver_benchmark.py dist/candidate.zip reports/resolver-candidate.json
+      - name: Summarize resolver measurements
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          a,b=[json.loads(Path(f'reports/resolver-{x}.json').read_text()) for x in ('stable','candidate')]
+          assert a['status']==b['status']=='passed'
+          key=lambda g:(g['method'],g['phase'])
+          stable,candidate=[{key(g):g for g in r['groups']} for r in (a,b)]
+          assert stable.keys()==candidate.keys()
+          lines=['## Resolver protocol benchmark (informational)','','| Method | Phase | Stable median ms | Candidate median ms | Stable hits | Candidate hits | Stable HTTP | Candidate HTTP |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for k,x in stable.items():
+              y=candidate[k]
+              lines.append(f"| {k[0]} | {k[1]} | {x['median_ms']:.2f} | {y['median_ms']:.2f} | {x['hits']} | {y['hits']} | {x['requests']} | {y['requests']} |")
+          lines += ['', '10 trials per group, 120 ms controlled server delay, no HTTP caching. Test-only content harness drives actual background resolver handlers; does not measure hover, media decoding, actual community resolver execution or cross-tab performance. Latency informational.']
+          summary='\n'.join(lines)
+          Path('reports/resolver-comparison.md').write_text(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(summary)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resolver-benchmark-reports
+          path: reports/
+          if-no-files-found: warn
