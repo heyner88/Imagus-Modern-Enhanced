@@ -212,9 +212,18 @@ var getResolveLRUMax = function () {
 
 // Refresh existing entries without evicting unrelated cached results.
 // Trim repeatedly if the configured capacity was reduced since the last write.
-var makeResolveCacheKey = function (url, ruleId) {
-    if (typeof url !== "string" || !url || !Number.isInteger(ruleId)) return null;
-    return JSON.stringify([ruleId,url]);
+// Use trusted browser sender metadata, never a scope supplied by content.
+var getResolveCacheScope = function (sender) {
+    if (!sender || !sender.tab || !Number.isInteger(sender.tab.id) ||
+        sender.tab.id < 0 || !Number.isInteger(sender.frameId) ||
+        typeof sender.url !== "string" || !sender.url) return null;
+    return [sender.tab.incognito === true, sender.tab.cookieStoreId || "",
+        sender.tab.id, sender.frameId, sender.url];
+};
+
+var makeResolveCacheKey = function (url, ruleId, scope) {
+    if (typeof url !== "string" || !url || !Number.isInteger(ruleId) || !scope) return null;
+    return JSON.stringify([scope,ruleId,url]);
 };
 
 var putResolveCache = function (key, value) {
@@ -1500,7 +1509,7 @@ var onMessage = function (ev, origin, postMessage) {
             diagInc("started");
             diagEvent("resolve_start", msg.url);
             // Check LRU cache before starting an XHR round-trip
-            var cacheKey = makeResolveCacheKey(msg.url, msg.params.rule.id);
+            var cacheKey = makeResolveCacheKey(msg.url, msg.params.rule.id, getResolveCacheScope(origin));
             if (cacheKey !== null && resolveLRU.has(cacheKey)) {
                 var cachedM = resolveLRU.get(cacheKey);
                 // Refresh entry to mark it most-recently-used
@@ -1508,7 +1517,7 @@ var onMessage = function (ev, origin, postMessage) {
                 resolveLRU.set(cacheKey, cachedM);
                 diagInc("cacheHit");
                 diagInc("resolvedSent");
-                diagEvent("resolve_cache_hit", cacheKey);
+                diagEvent("resolve_cache_hit", msg.params.rule.id);
                 e.postMessage({
                     cmd: "resolved",
                     id: msg.id,
@@ -1681,7 +1690,7 @@ var onMessage = function (ev, origin, postMessage) {
         case "resolve_cache":
             // Content script sends this after successfully running a JS sieve function.
             // Store the result so future resolves for the same URL skip the XHR round-trip.
-            var writeKey = makeResolveCacheKey(msg.url, msg.rule_id);
+            var writeKey = makeResolveCacheKey(msg.url, msg.rule_id, getResolveCacheScope(origin));
             if (writeKey !== null && msg.cache && msg.cache_revision === getResolveCacheRevision()) {
                 try {
                     var parsedCache = JSON.parse(msg.cache);
