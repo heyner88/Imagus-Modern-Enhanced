@@ -6148,7 +6148,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 // excluding every ordinary hover when waitHide is configured.
                 if (PVI.diagV2 && PVI.diagV2.active) {
                     var hoverReason = delay !== cfg.hz.delay || PVI.state === 2 || PVI.hideTime
-                        ? "specialTransition" : cfg.hz.delayOnIdle && !PVI.diagV2.idleOverrideActive && !PVI.diagV2.adaptiveHoverActive ? "idleDelayConfigured"
+                        ? "specialTransition" : PVI.diagV2.adaptiveHoverActive && (src === null || (trg.IMGS_c_resolved && trg.IMGS_c_resolved.params)) ? "networkResolutionPending" : cfg.hz.delayOnIdle && !PVI.diagV2.idleOverrideActive && !PVI.diagV2.adaptiveHoverActive ? "idleDelayConfigured"
                         : !Number.isFinite(delay) || delay < 250 ? "shortOrInvalidDelay"
                         : delay > 700 ? "longCustomDelay" : "ordinary";
                     delay = PVI.diagV2.hoverDelayFor(delay, hoverReason);
@@ -6400,7 +6400,8 @@ function colorWithAlpha(value, alpha, fallback) {
 
                     clearTimeout(PVI.timers.preview);
                     var idleDelay = cfg.hz.delay;
-                    if (PVI.diagV2 && PVI.diagV2.adaptiveHoverActive && PVI.state !== 2 && !PVI.hideTime) {
+                    if (PVI.diagV2 && PVI.diagV2.adaptiveHoverActive && PVI.state !== 2 && !PVI.hideTime &&
+                        PVI.TRG && PVI.SRC !== null && !(PVI.TRG.IMGS_c_resolved && PVI.TRG.IMGS_c_resolved.params)) {
                         idleDelay = PVI.diagV2.hoverDelayFor(idleDelay, "ordinary");
                     }
                     PVI.timers.preview = setTimeout(PVI.load, idleDelay);
