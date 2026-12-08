@@ -1,4 +1,6 @@
 """Controlled native video benchmark; no production instrumentation."""
+import copy
+import zipfile
 import functools
 import json
 import pathlib
@@ -19,7 +21,8 @@ from selenium.webdriver.support.ui import WebDriverWait
 
 out=pathlib.Path(sys.argv[2])
 out.parent.mkdir(parents=True,exist_ok=True)
-report={"status":"failed","samples":[],"groups":[]}
+adaptive=len(sys.argv)>3 and sys.argv[3]=="adaptive"
+report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[]}
 requests=[]
 lock=threading.Lock()
 driver=server=None
@@ -104,7 +107,20 @@ try:
     with tempfile.TemporaryDirectory() as tmp:
         root=pathlib.Path(tmp)
         xpi=root/"candidate.xpi"
-        xpi.write_bytes(pathlib.Path(sys.argv[1]).read_bytes())
+        if adaptive:
+            # Change only the initial preference in a temporary benchmark package.
+            # The real production path runs without diagnostic capture.
+            with zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile(xpi,"w") as dst:
+                for entry in src.infolist():
+                    data=src.read(entry.filename)
+                    if entry.filename=="defaults.jsn":
+                        prefs=json.loads(data)
+                        assert prefs["hz"]["adaptiveHover"] is False
+                        prefs["hz"]["adaptiveHover"]=True
+                        data=json.dumps(prefs).encode()
+                    dst.writestr(copy.copy(entry),data)
+        else:
+            xpi.write_bytes(pathlib.Path(sys.argv[1]).read_bytes())
         # Same encoded stream, different MP4 metadata placement.
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=640x360:rate=30","-t","6","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-an",str(root/"tail.mp4")],check=True)
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(root/"tail.mp4"),"-c","copy","-movflags","+faststart",str(root/"fast.mp4")],check=True)
@@ -162,6 +178,30 @@ try:
                         "http_requests":sum(s["http_requests"] for s in group),
                         "range_requests":sum(s["range_requests"] for s in group),
                         "bytes_sent":sum(s["bytes_sent"] for s in group)})
+        # Brief pass-over qualification for native videos.
+        # No request is allowed during a 100/200ms pass-over.
+        for dwell in (100,200):
+            for trial in range(5):
+                path=f"/fast.mp4?slow=0&brief={dwell}-{trial}"
+                driver.get(base+"/index.html")
+                away=driver.find_element(By.ID,"away")
+                warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
+                target=driver.find_element(By.CSS_SELECTOR,"#target img")
+                driver.execute_script("arguments[0].parentNode.href=arguments[1]",target,base+path)
+                ActionChains(driver,duration=0).move_to_element(away).move_to_element(warm).perform()
+                wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
+                ActionChains(driver,duration=0).move_to_element(away).perform()
+                time.sleep(.5)
+                with lock: before=len(requests)
+                driver.execute_script(OBSERVE,target,base+path)
+                ActionChains(driver,duration=0).move_to_element(target).pause(dwell/1000).move_to_element(away).perform()
+                time.sleep(.65)
+                obs=driver.execute_script("return window.ciVideo")
+                with lock: rows=[dict(r) for r in requests[before:] if r["path"]==path]
+                sample={"dwell_ms":dwell,"trial":trial,"requests":len(rows),"visible":obs["visible"] is not None,"playing":obs["playing"] is not None}
+                report["brief_samples"].append(sample)
+                print("Brief video hover:",json.dumps(sample),flush=True)
+                assert obs["hover"] is not None and not rows and not sample["visible"] and not sample["playing"],sample
         report["status"]="passed"
         print("Video benchmark:",json.dumps(report["groups"]),flush=True)
 except Exception as e:
