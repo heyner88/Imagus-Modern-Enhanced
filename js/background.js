@@ -657,7 +657,7 @@ var fastResolverEnabled = false;
 try { fastResolverEnabled = localStorage.getItem("imagusFastResolverEnabledV2") === "true"; } catch (_) {}
 var sieveRuleNamesV2 = [];
 
-var cacheSieve = function (newSieve) {
+var compileSieve = function (newSieve) {
     if (typeof newSieve === "string") {
         newSieve = JSON.parse(newSieve);
     } else {
@@ -665,8 +665,8 @@ var cacheSieve = function (newSieve) {
     }
 
     var cachedSieve = [];
-    sieveResLocal = [];
-    sieveRuleNamesV2 = [];
+    var localResolvers = [];
+    var localNames = [];
 
     for (var ruleName in newSieve) {
         var rule = newSieve[ruleName];
@@ -686,7 +686,7 @@ var cacheSieve = function (newSieve) {
             if (rule.res) {
                 // store function bodies here, and send them only when requested
                 if (/^:\n/.test(rule.res)) {
-                    sieveResLocal[cachedSieve.length] = rule.res.slice(2);
+                    localResolvers[cachedSieve.length] = rule.res.slice(2);
                     rule.res = 1;
                     // store other (parsed) regexes/queries only in the background script
                 } else {
@@ -701,7 +701,7 @@ var cacheSieve = function (newSieve) {
                         rule.res = RegExp(rule.res);
                     }
 
-                    sieveResLocal[cachedSieve.length] = rule.res;
+                    localResolvers[cachedSieve.length] = rule.res;
                     rule.res = true;
                 }
             }
@@ -724,12 +724,22 @@ var cacheSieve = function (newSieve) {
         }
 
         delete rule.note;
-        sieveRuleNamesV2.push(ruleName);
+        localNames.push(ruleName);
         cachedSieve.push(rule);
     }
 
-    prefs_.sieve = cachedSieve;
+    return {rules:cachedSieve,resolvers:localResolvers,names:localNames};
+};
+
+var activateCompiledSieve = function (compiled) {
+    prefs_.sieve = compiled.rules;
+    sieveResLocal = compiled.resolvers;
+    sieveRuleNamesV2 = compiled.names;
     SieveOptimization.rebuilt();
+};
+
+var cacheSieve = function (newSieve) {
+    activateCompiledSieve(compileSieve(newSieve));
 };
 
 // Serialize preference read/modify/write operations in the background page.
@@ -881,7 +891,9 @@ var applyPrefs = function (sentPrefs, callback) {
             }
         }
 
+        var compiledCandidate;
         if (sentPrefs.sieve) {
+            compiledCandidate = compileSieve(pendingSieve);
             var history = buildSieveBackupHistory(items, items.sieve, pendingSieve, newPrefs.modlist);
             itemsToStore.sieve_backup_history = history;
             if (history.length) itemsToStore.sieve_backup = history[0];
@@ -899,7 +911,7 @@ var applyPrefs = function (sentPrefs, callback) {
             }
             prefs_ = newPrefs;
             try {
-                if (pendingSieve) cacheSieve(pendingSieve);
+                if (compiledCandidate) activateCompiledSieve(compiledCandidate);
             } catch (ex) {
                 callback({ok:false,error:"Saved preferences but runtime activation failed: " + ex.message});
                 return;
