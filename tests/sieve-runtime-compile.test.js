@@ -6,7 +6,8 @@ const path=require("node:path");
 const source=fs.readFileSync(path.join(__dirname,"../js/background.js"),"utf8");
 const oldRules=[{link:"old"}], oldNames=["Old"], oldResolvers=[];
 let fail=false, rebuilt=0;
-const ctx=vm.createContext({prefs_:{sieve:oldRules},sieveResLocal:oldResolvers,sieveRuleNamesV2:oldNames,
+const cache=new Map([["old","media"]]);
+const ctx=vm.createContext({resolveLRU:cache,resolveCacheGeneration:0,prefs_:{sieve:oldRules},sieveResLocal:oldResolvers,sieveRuleNamesV2:oldNames,
 console:{error(){},info(){}},SieveOptimization:{apply(name,rule){if(fail&&name==="B")throw Error("fixture failure");return rule;},rebuilt(){rebuilt++;}}});
 vm.runInContext(source.slice(source.indexOf("var compileSieve = function"),source.indexOf("// Serialize preference")),ctx);
 const candidate={A:{link:"a",res:":\nreturn 'a'"},B:{img:"b",to:"x\ny"},Disabled:{link:"off",off:1}};
@@ -16,6 +17,8 @@ assert.throws(()=>ctx.compileSieve(candidate),/fixture failure/);
 assert.equal(ctx.prefs_.sieve,oldRules);
 assert.equal(ctx.sieveRuleNamesV2,oldNames);
 assert.equal(ctx.sieveResLocal,oldResolvers);
+assert.equal(cache.size,1);
+assert.equal(ctx.resolveCacheGeneration,0);
 fail=false;
 const compiled=ctx.compileSieve(candidate);
 assert.equal(JSON.stringify(candidate),before);
@@ -27,4 +30,6 @@ assert.equal(ctx.prefs_.sieve,compiled.rules);
 assert.equal(ctx.sieveRuleNamesV2,compiled.names);
 assert.equal(ctx.sieveResLocal,compiled.resolvers);
 assert.equal(rebuilt,1);
+assert.equal(cache.size,0);
+assert.equal(ctx.resolveCacheGeneration,1);
 console.log("PASS: isolated compilation and runtime publication");
