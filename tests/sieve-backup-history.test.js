@@ -31,3 +31,8 @@ const before = JSON.stringify(items);
 build(items,rule(2),rule(3));
 assert.equal(JSON.stringify(items),before);
 console.log("PASS: Sieve history retention, migration, deduplication, ordering and non-mutation");
+
+const protectedHistory = build({modlist:["Rule1"]},rule(1),rule(1),[]);
+assert.deepEqual(protectedHistory[0].modlist,["Rule1"]);
+assert.equal(build({modlist:["Rule1"]},rule(1),rule(1),["Rule1"]).length,0);
+assert.equal(build({sieve_backup:{...legacy,modlist:[]},sieve_backup_history:[{...legacy,modlist:["Rule1"]}]},null,null).length,2);
