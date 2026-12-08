@@ -35,7 +35,7 @@ HARNESS=r"""
    for(let i=0;i<50;i++){
      try {
        const h=await send({cmd:"hello",need_sieve:true});
-       if(h && h.sieve && h.sieve.length===1){ready=true;break;}
+       if(h && h.prefs && h.prefs.sieve && h.prefs.sieve.length===1){ready=true;break;}
      }catch(e){}
      await sleep(200);
    }
@@ -108,7 +108,7 @@ def prepare(source,dest):
             m["content_scripts"].append({"matches":["http://127.0.0.1/*"],"js":["ci-resolver-fixture.js"],"run_at":"document_idle"})
             data=json.dumps(m).encode()
         elif entry.filename=="sieve.jsn":
-            data=json.dumps({"CI_Resolver":{"link":"fixture","res":":\\nreturn $._;"}}).encode()
+            data=json.dumps({"CI_Resolver":{"link":"fixture","res":":"+chr(10)+"return $._;"}}).encode()
         elif entry.filename=="defaults.jsn":
             p=json.loads(data)
             p["tls"]["sieveAutoUpdate"]=False
