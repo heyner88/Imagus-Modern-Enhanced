@@ -208,6 +208,11 @@ var getResolveLRUMax = function () {
 
 // Refresh existing entries without evicting unrelated cached results.
 // Trim repeatedly if the configured capacity was reduced since the last write.
+var makeResolveCacheKey = function (url, ruleId) {
+    if (typeof url !== "string" || !url || !Number.isInteger(ruleId)) return null;
+    return JSON.stringify([ruleId,url]);
+};
+
 var putResolveCache = function (key, value) {
     resolveLRU.delete(key);
     resolveLRU.set(key, value);
@@ -1489,8 +1494,8 @@ var onMessage = function (ev, origin, postMessage) {
             diagInc("started");
             diagEvent("resolve_start", msg.url);
             // Check LRU cache before starting an XHR round-trip
-            var cacheKey = msg.url;
-            if (resolveLRU.has(cacheKey)) {
+            var cacheKey = makeResolveCacheKey(msg.url, msg.params.rule.id);
+            if (cacheKey !== null && resolveLRU.has(cacheKey)) {
                 var cachedM = resolveLRU.get(cacheKey);
                 // Refresh entry to mark it most-recently-used
                 resolveLRU.delete(cacheKey);
@@ -1513,6 +1518,7 @@ var onMessage = function (ev, origin, postMessage) {
                 id: msg.id,
                 m: null,
                 params: msg.params,
+                cache_url: msg.url,
             };
 
             var rule = prefs_.sieve[data.params.rule.id];
@@ -1668,10 +1674,11 @@ var onMessage = function (ev, origin, postMessage) {
         case "resolve_cache":
             // Content script sends this after successfully running a JS sieve function.
             // Store the result so future resolves for the same URL skip the XHR round-trip.
-            if (msg.url && msg.cache) {
+            var writeKey = makeResolveCacheKey(msg.url, msg.rule_id);
+            if (writeKey !== null && msg.cache) {
                 try {
                     var parsedCache = JSON.parse(msg.cache);
-                    putResolveCache(msg.url, parsedCache);
+                    putResolveCache(writeKey, parsedCache);
                 } catch (ex) {
                     diagInc("malformedCachePayload");
                     // Malformed cache payload — skip silently
