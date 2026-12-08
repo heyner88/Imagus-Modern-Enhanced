@@ -4,6 +4,7 @@ A temporary fixture content script exercises actual background resolver
 handlers with a deterministic JS rule and real same-origin HTTP requests.
 Both archives receive identical test-only fixtures. No shipping code patched.
 """
+import copy
 import json
 import pathlib
 import statistics
@@ -128,6 +129,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def prepare(source,dest):
  with zipfile.ZipFile(source) as original,zipfile.ZipFile(dest,"w") as target:
+    source_code=original.read("includes/content.js").decode()
     for entry in original.infolist():
         data=original.read(entry.filename)
         if entry.filename=="manifest.json":
@@ -140,9 +142,9 @@ def prepare(source,dest):
             p=json.loads(data)
             p["tls"]["sieveAutoUpdate"]=False
             data=json.dumps(p).encode()
-        target.writestr(entry,data)
+        # ZipFile.writestr mutates ZipInfo offsets; never reuse the source entry.
+        target.writestr(copy.copy(entry),data)
     # Use the actual production pooling helper when present. Stable has none.
-    source_code=original.read("includes/content.js").decode()
     begin=source_code.find("function createResolverFetchPool()")
     helper=""
     if begin>=0:
