@@ -40,7 +40,7 @@ jobs:
           for k,x in stable.items():
               y=candidate[k]
               lines.append(f"| {k[0]} | {k[1]} | {x['median_ms']:.2f} | {y['median_ms']:.2f} | {x['hits']} | {y['hits']} | {x['requests']} | {y['requests']} |")
-          lines += ['', '10 trials per group, 120 ms controlled server delay, no HTTP caching. Test-only content harness drives actual background resolver handlers; does not measure hover, media decoding, actual community resolver execution or cross-tab performance. Latency informational.']
+          lines += ['', '10 trials per group; concurrent groups contain three operations per trial (30 samples). 120 ms controlled server delay, no HTTP caching. Test-only content harness drives actual background resolver handlers; does not measure hover, media decoding, actual community resolver execution or cross-tab performance. Latency informational.']
           summary='\n'.join(lines)
           Path('reports/resolver-comparison.md').write_text(summary)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(summary)
