@@ -10,9 +10,12 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image
 from selenium import webdriver
+from selenium.common.exceptions import WebDriverException
+from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
 
 reports = pathlib.Path('reports')
 reports.mkdir(exist_ok=True)
@@ -31,7 +34,7 @@ try:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         options = webdriver.FirefoxOptions()
         options.add_argument('-headless')
-        driver = webdriver.Firefox(options=options)
+        driver = webdriver.Firefox(options=options, service=Service(service_args=['--allow-system-access']))
         driver.set_window_size(1280, 900)
         report['firefox_version'] = driver.capabilities.get('browserVersion')
         addon = driver.install_addon(str(xpi), temporary=True)
@@ -46,6 +49,95 @@ try:
         WebDriverWait(driver, 15).until(lambda d: d.execute_script(visible))
         report['checks'].append({'name':'visible_original_24mp','status':'passed','width':6000,'height':4000})
         driver.save_screenshot(str(reports / 'preview.png'))
+        # Discover the real extension UUID from Firefox's profile preference.
+        # No modifications to the installed extension or its manifest.
+        driver.set_context("chrome")
+        try:
+            extension_uuid = driver.execute_script("""
+                return JSON.parse(Services.prefs.getStringPref("extensions.webextensions.uuids"))[arguments[0]];
+            """, addon)
+        finally:
+            driver.set_context("content")
+        assert extension_uuid, "Extension UUID not found"
+        driver.get(f"moz-extension://{extension_uuid}/options.html#sieve")
+        wait = WebDriverWait(driver, 25)
+        wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, "#sieve_recovery_panel summary")))
+        # Seed distinct real saved rulesets through the same background save
+        # path used by the settings UI, and wait for storage plus runtime state.
+        driver.set_script_timeout(30)
+        seeded = driver.execute_async_script("""
+            const done = arguments[arguments.length - 1];
+            (async () => {
+                const read = async () => {
+                    const x = await browser.storage.local.get("sieve");
+                    return x.sieve ? JSON.parse(x.sieve) : null;
+                };
+                const original = await read();
+                if (!original || !Object.keys(original).length) throw Error("Missing initial sieve");
+                const candidate = {...original, CI_Recovery_Fixture:{link:"^ci-recovery\\\\.invalid/",to:"        report['status'] = 'passed'"}};
+                // The legacy savePrefs command does not send an acknowledgment.
+                browser.runtime.sendMessage({cmd:"savePrefs",prefs:{sieve:candidate}}).catch(()=>{});
+                for(let i=0;i<100;i++){
+                    const current=await read();
+                    const data=await browser.storage.local.get("sieve_backup_history");
+                    if(current && current.CI_Recovery_Fixture && data.sieve_backup_history){
+                        const history=JSON.parse(data.sieve_backup_history);
+                        if(history.length && JSON.stringify(history[0].sieve)===JSON.stringify(original)){
+                            done({ok:true,originalCount:Object.keys(original).length,candidateCount:Object.keys(candidate).length});
+                            return;
+                        }
+                    }
+                    await new Promise(r=>setTimeout(r,100));
+                }
+                throw Error("Candidate or recovery snapshot not saved");
+            })().catch(e=>done({ok:false,error:String(e)}));
+        """)
+        assert seeded.get("ok"), seeded
+        driver.find_element(By.CSS_SELECTOR,"#sieve_recovery_panel summary").click()
+        wait.until(lambda d: str(seeded["candidateCount"])+" saved rules" in d.find_element(By.ID,"sieve_recovery_summary").text)
+        restore = wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR,"#sieve_recovery_list button")))
+        restore.click()
+        wait.until(EC.alert_is_present()).dismiss()
+        # Cancelling must leave the saved candidate unchanged.
+        assert driver.execute_async_script("""
+            const done=arguments[arguments.length-1];
+            browser.storage.local.get("sieve").then(x=>done(!!JSON.parse(x.sieve).CI_Recovery_Fixture),()=>done(false));
+        """)
+        report["checks"].append({"name":"recovery_cancel_preserves_candidate","status":"passed"})
+        driver.execute_script('window.__ciBeforeRecoveryReload = true')
+        restore.click()
+        wait.until(EC.alert_is_present()).accept()
+        alert = wait.until(EC.alert_is_present())
+        assert "Sieve restored" in alert.text, alert.text
+        alert.accept()
+        # Firefox can report a dead object instead of a stale element when
+        # the extension page reloads. Wait for the new document using a
+        # scalar marker, never a WebElement from the destroyed document.
+        def new_recovery_document(d):
+            try:
+                return d.execute_script("""
+                    return document.readyState === "complete" &&
+                        !window.__ciBeforeRecoveryReload &&
+                        !!document.querySelector("#sieve_recovery_panel") &&
+                        document.querySelector("#sieve_recovery_panel").recoveryReady === true;
+                """)
+            except WebDriverException as exc:
+                if "dead object" in str(exc).lower() or "document" in str(exc).lower():
+                    return False
+                raise
+        wait.until(new_recovery_document)
+        wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR,"#sieve_recovery_panel summary"))).click()
+        wait.until(lambda d: str(seeded["originalCount"])+" saved rules" in d.find_element(By.ID,"sieve_recovery_summary").text)
+        restored = driver.execute_async_script("""
+            const done=arguments[arguments.length-1];
+            browser.storage.local.get(["sieve","sieve_backup_history"]).then(x=>{
+                const active=JSON.parse(x.sieve), history=JSON.parse(x.sieve_backup_history);
+                done(!active.CI_Recovery_Fixture && !!history[0].sieve.CI_Recovery_Fixture);
+            },()=>done(false));
+        """)
+        assert restored, "Restore did not preserve undo snapshot"
+        report["checks"].append({"name":"recovery_restore_and_undo_snapshot","status":"passed"})
+        driver.save_screenshot(str(reports / "sieve-recovery.png"))
         report['status'] = 'passed'
 except Exception as exc:
     report['error'] = str(exc)
