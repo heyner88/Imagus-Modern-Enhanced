@@ -21,6 +21,35 @@ function throttle(fn, wait) {
     };
 }
 
+// Share only the raw in-flight GET response within this content-script document.
+// Each caller still owns its request ID, rule execution and result.
+function createResolverFetchPool() {
+    var pending = new Map();
+    return function (request, start, complete) {
+        var key = !request.post_params && request.cache_revision &&
+            typeof request.url === "string" && /^https?:\/\//i.test(request.url)
+            ? JSON.stringify([request.cache_revision, request.rule_id, request.url]) : null;
+        var entry = key !== null && pending.get(key);
+        if (entry && entry.length < 32) {
+            entry.push(complete);
+            return false;
+        }
+        var callbacks = [complete], finished = false;
+        if (key !== null && !entry && pending.size < 128) pending.set(key, callbacks);
+        function finish(payload) {
+            if (finished) return;
+            finished = true;
+            if (key !== null && pending.get(key) === callbacks) pending.delete(key);
+            callbacks.forEach(function (callback) {
+                try { callback(payload); } catch (error) { console.error(error); }
+            });
+        }
+        try { start(finish); } catch (error) { finish({error: String(error)}); }
+        return true;
+    };
+}
+// End resolver fetch pool.
+
 function parseJSONSetting(value, fallback) {
     if (value && typeof value === "object") {
         return value;
@@ -122,6 +151,8 @@ function colorWithAlpha(value, alpha, fallback) {
     ) {
         return;
     }
+
+    var resolverFetch = createResolverFetchPool();
 
     var flip = function (el, ori) {
         if (!el.scale) {
@@ -6917,41 +6948,34 @@ function colorWithAlpha(value, alpha, fallback) {
                     PVI.resolveIdMap[d.resolve_id] = d.req_id;
                 }
 
-                var post_params = d.post_params;
-                var xhr = new XMLHttpRequest();
-                xhr.onloadend = function () {
-                    this.onloadend = null;
-                    Port.send({
+                resolverFetch(d, function (finish) {
+                    var xhr = new XMLHttpRequest();
+                    xhr.onloadend = function () {
+                        this.onloadend = null;
+                        try {
+                            finish({
+                                header: this.getResponseHeader("Content-Type"),
+                                base: this.responseXML && this.responseXML.baseURI,
+                                txt: this.responseText,
+                            });
+                        } catch (error) {
+                            finish({error: String(error)});
+                        }
+                    };
+                    xhr.open(d.post_params ? "POST" : "GET", d.url);
+                    if (d.post_params) {
+                        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+                    }
+                    xhr.send(d.post_params);
+                }, function (payload) {
+                    Port.send(Object.assign({
                         cmd: "resolve2",
                         req_id: d.req_id,
                         resolve_id: d.resolve_id,
                         url: d.url,
-                        header: this.getResponseHeader("Content-Type"),
-                        base: this.responseXML && this.responseXML.baseURI,
-                        txt: this.responseText,
-                    });
-                };
-                try {
-                    xhr.open(post_params ? "POST" : "GET", d.url);
-
-                    if (post_params) {
-                        xhr.setRequestHeader(
-                            "Content-Type",
-                            "application/x-www-form-urlencoded"
-                        );
-                    }
-
-                    xhr.send(post_params);
-                } catch (e) {
-                    console.error(app.name + ": " + d.url + " - " + e.message);
-                    Port.send({
-                        cmd: "resolve2",
-                        req_id: d.req_id,
-                        resolve_id: d.resolve_id,
-                        error: e,
-                    });
-                    PVI.show("R_js");
-                }
+                    }, payload));
+                    if (payload.error) PVI.show("R_js");
+                });
             } else if (d.cmd === "resolve2_need_params") {
                 var reqId = d.req_id;
                 var resolveId =
