@@ -115,7 +115,7 @@ try:
                     target=driver.find_element(By.CSS_SELECTOR,"#target img")
                     driver.execute_script("arguments[0].parentNode.href=arguments[1]",target,base+path)
                     # Warm up lazy initialization using a different media target.
-                    ActionChains(driver,duration=0).move_to_element(warm).perform()
+                    ActionChains(driver,duration=0).move_to_element(away).move_to_element(warm).perform()
                     wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
                     ActionChains(driver,duration=0).move_to_element(away).perform()
                     time.sleep(.5)
