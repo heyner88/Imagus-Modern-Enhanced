@@ -1,3 +1,9 @@
+# Imagus Modern Enhanced 0.12.8 RC1
+
+Firefox release candidate focused on Sieve reliability. See RELEASE-NOTES.md for changes, qualification, installation and limitations. The 0.12.7 stable tag is unchanged.
+
+---
+
 # Imagus Modern Enhanced 0.12.7 Stable
 
 This is the stable source package promoted from 0.12.7-rc1 after reported Firefox qualification. The hover experiment remains diagnostics-only, not enabled as a new default. See RELEASE-NOTES.md.
