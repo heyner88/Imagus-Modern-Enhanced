@@ -26,12 +26,12 @@ jobs:
           import json, os
           from pathlib import Path
           r=json.loads(Path('reports/hover-benchmark.json').read_text())
-          assert r['status']=='passed' and len(r['samples'])==100
-          lines=['## Hover mode comparison','','| Mode | Idle override | Requested dwell ms | Actual median dwell ms | Visible / trials | Median visible ms | Late previews | HTTP requests |','|---|---|---:|---:|---:|---:|---:|---:|']
+          assert r['status']=='passed' and len(r['samples'])==120
+          lines=['## Hover mode comparison','','| Mode | Idle override | Motion | Visible during motion | Requested dwell ms | Actual median dwell ms | Visible / trials | Median visible ms | Late previews | HTTP requests |','|---|---|---|---:|---:|---:|---:|---:|---:|---:|']
           for g in r['groups']:
               latency=g['median_latency_ms']
               label='—' if latency is None else f'{latency:.1f}'
-              lines.append(f"| {g['mode']} | {g['idle_override']} | {g['dwell_ms']} | {g['median_actual_dwell_ms']:.1f} | {g['visible']}/{g['n']} | {label} | {g['late_visible']} | {g['requests']} |")
+              lines.append(f"| {g['mode']} | {g['idle_override']} | {g['motion']} | {g['visible_during_motion']} | {g['dwell_ms']} | {g['median_actual_dwell_ms']:.1f} | {g['visible']}/{g['n']} | {label} | {g['late_visible']} | {g['requests']} |")
           lines += ['', 'Real Firefox pointer actions, five trials per mode and dwell. Balanced is tested both with and without idle override; Responsive uses override. Brief-dwell previews are synthetic pass-over proxies, not evidence of actual user intent. Temporary instrumentation only; no default change.']
           summary='\n'.join(lines)
           Path('reports/hover-comparison.md').write_text(summary)

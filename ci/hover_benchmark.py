@@ -65,7 +65,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 OBSERVE=r"""
 const target=arguments[0], expected=arguments[1];
-window.ciHover={enter:null,leave:null,visible:null,wrong:0};
+window.ciHover={enter:null,leave:null,visible:null,wrong:0,moves:[]};
 target.addEventListener("pointerenter",()=>{window.ciHover.enter=performance.now()},{once:true});
 // A preview can cover the target and fire pointerleave without physical motion.
 // Measure the actual departure into the known neutral region instead.
@@ -75,6 +75,8 @@ document.addEventListener("pointermove",event=>{
  if(t.enter!==null && t.leave===null && event.clientX>=r.left &&
     event.clientX<r.right && event.clientY>=r.top && event.clientY<r.bottom){
    t.leave=performance.now();
+ } else if(t.enter!==null && t.leave===null){
+   t.moves.push({at:performance.now(),x:event.clientX,y:event.clientY});
  }
 },true);
 function poll(){
@@ -114,9 +116,9 @@ try:
         driver.install_addon(str(xpi),temporary=True)
         wait=WebDriverWait(driver,15,poll_frequency=.05)
         for mode,override in MODES:
-            for dwell in DWELLS:
+            for motion,dwell in [(False,d) for d in DWELLS]+[(True,850)]:
                 for trial in range(TRIALS):
-                    key=f"{mode}-{override}-{dwell}-{trial}"
+                    key=f"{mode}-{override}-{motion}-{dwell}-{trial}"
                     path="/original.jpg?trial="+key
                     base=f"http://127.0.0.1:{server.server_port}"
                     driver.get(base+"/index.html")
@@ -134,7 +136,15 @@ try:
                     document.dispatchEvent(new Event('ci-hover-mode'));""",mode,override)
                     wait.until(lambda d:d.execute_script("return document.documentElement.getAttribute('data-ci-hover-ready')") == mode+':'+str(override).lower())
                     driver.execute_script(OBSERVE,target,base+path)
-                    ActionChains(driver,duration=0).move_to_element(target).pause(dwell/1000).move_to_element(away).perform()
+                    if motion:
+                        # Stay within the thumbnail while moving every 100 ms.
+                        # Then stop for 450 ms, allowing even the idle timer to fire.
+                        chain=ActionChains(driver,duration=0).move_to_element(target)
+                        for offset in (10,-20,20,-10):
+                            chain.pause(.1).move_by_offset(offset,0)
+                        chain.pause(.45).move_to_element(away).perform()
+                    else:
+                        ActionChains(driver,duration=0).move_to_element(target).pause(dwell/1000).move_to_element(away).perform()
                     time.sleep(.65)
                     obs=driver.execute_script("return window.ciHover")
                     assert obs["enter"] is not None and obs["leave"] is not None,obs
@@ -142,7 +152,12 @@ try:
                     assert actual>0 and abs(actual-dwell)<180,{"requested":dwell,"actual":actual,"observation":obs}
                     visible=obs["visible"] is not None
                     with lock: requests=counts[path]
-                    sample={"mode":mode,"idle_override":override,"requested_dwell_ms":dwell,"actual_dwell_ms":actual,
+                    motion_events=[m for m in obs["moves"] if m["at"]-obs["enter"]>50]
+                    if motion: assert len(motion_events)>=4,obs
+                    last_move=max((m["at"] for m in motion_events),default=obs["enter"])
+                    sample={"mode":mode,"idle_override":override,"motion":motion,"motion_events":len(motion_events),
+                        "visible_during_motion":motion and visible and obs["visible"]<last_move,
+                        "last_move_to_visible_ms":obs["visible"]-last_move if visible else None,"requested_dwell_ms":dwell,"actual_dwell_ms":actual,
                         "trial":trial,"visible":visible,"visible_after_leave":visible and obs["visible"]>obs["leave"],
                         "latency_ms":obs["visible"]-obs["enter"] if visible else None,
                         "wrong_visible_frames":obs["wrong"],"http_requests":requests}
@@ -150,9 +165,9 @@ try:
                     print(json.dumps(sample),flush=True)
                     assert obs["wrong"]==0,sample
                     if dwell==850: assert visible and not sample["visible_after_leave"],sample
-                rows=[s for s in report["samples"] if s["mode"]==mode and s["idle_override"]==override and s["requested_dwell_ms"]==dwell]
+                rows=[s for s in report["samples"] if s["mode"]==mode and s["idle_override"]==override and s["motion"]==motion and s["requested_dwell_ms"]==dwell]
                 times=[s["latency_ms"] for s in rows if s["visible"]]
-                report["groups"].append({"mode":mode,"idle_override":override,"dwell_ms":dwell,"n":len(rows),
+                report["groups"].append({"mode":mode,"idle_override":override,"motion":motion,"visible_during_motion":sum(s["visible_during_motion"] for s in rows),"dwell_ms":dwell,"n":len(rows),
                     "median_actual_dwell_ms":statistics.median(s["actual_dwell_ms"] for s in rows),
                     "visible":len(times),"median_latency_ms":statistics.median(times) if times else None,
                     "late_visible":sum(s["visible_after_leave"] for s in rows),
