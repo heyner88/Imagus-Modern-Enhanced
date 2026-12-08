@@ -18,7 +18,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
-MODES=(("baseline",False),("hoverBalanced",False),("hoverBalanced",True),("hoverResponsive",True))
+MODES=(("baseline",False),("hoverBalanced",False),("hoverBalanced",True),("hoverResponsive",True),("hoverAdaptive",False))
 DWELLS=(100,200,240,280,850)
 TRIALS=5
 counts=Counter()
@@ -165,6 +165,8 @@ try:
                     print(json.dumps(sample),flush=True)
                     assert obs["wrong"]==0,sample
                     if dwell==850: assert visible and not sample["visible_after_leave"],sample
+                    if mode=="hoverAdaptive" and motion: assert not sample["visible_during_motion"],sample
+                    if mode=="hoverAdaptive" and dwell<=200: assert not visible,sample
                 rows=[s for s in report["samples"] if s["mode"]==mode and s["idle_override"]==override and s["motion"]==motion and s["requested_dwell_ms"]==dwell]
                 times=[s["latency_ms"] for s in rows if s["visible"]]
                 report["groups"].append({"mode":mode,"idle_override":override,"motion":motion,"visible_during_motion":sum(s["visible_during_motion"] for s in rows),"dwell_ms":dwell,"n":len(rows),

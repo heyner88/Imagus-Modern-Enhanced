@@ -26,7 +26,7 @@ jobs:
           import json, os
           from pathlib import Path
           r=json.loads(Path('reports/hover-benchmark.json').read_text())
-          assert r['status']=='passed' and len(r['samples'])==120
+          assert r['status']=='passed' and len(r['samples'])==150
           lines=['## Hover mode comparison','','| Mode | Idle override | Motion | Visible during motion | Requested dwell ms | Actual median dwell ms | Visible / trials | Median visible ms | Late previews | HTTP requests |','|---|---|---|---:|---:|---:|---:|---:|---:|---:|']
           for g in r['groups']:
               latency=g['median_latency_ms']

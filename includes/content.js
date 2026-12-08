@@ -6148,7 +6148,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 // excluding every ordinary hover when waitHide is configured.
                 if (PVI.diagV2 && PVI.diagV2.active) {
                     var hoverReason = delay !== cfg.hz.delay || PVI.state === 2 || PVI.hideTime
-                        ? "specialTransition" : cfg.hz.delayOnIdle && !PVI.diagV2.idleOverrideActive ? "idleDelayConfigured"
+                        ? "specialTransition" : cfg.hz.delayOnIdle && !PVI.diagV2.idleOverrideActive && !PVI.diagV2.adaptiveHoverActive ? "idleDelayConfigured"
                         : !Number.isFinite(delay) || delay < 250 ? "shortOrInvalidDelay"
                         : delay > 700 ? "longCustomDelay" : "ordinary";
                     delay = PVI.diagV2.hoverDelayFor(delay, hoverReason);
@@ -6399,7 +6399,11 @@ function colorWithAlpha(value, alpha, fallback) {
                     }
 
                     clearTimeout(PVI.timers.preview);
-                    PVI.timers.preview = setTimeout(PVI.load, cfg.hz.delay);
+                    var idleDelay = cfg.hz.delay;
+                    if (PVI.diagV2 && PVI.diagV2.adaptiveHoverActive && PVI.state !== 2 && !PVI.hideTime) {
+                        idleDelay = PVI.diagV2.hoverDelayFor(idleDelay, "ordinary");
+                    }
+                    PVI.timers.preview = setTimeout(PVI.load, idleDelay);
                 }
             } else if (
                 (e.target.IMGS_ &&
@@ -7898,6 +7902,7 @@ function colorWithAlpha(value, alpha, fallback) {
         return {
             get active() { return active; },
             get fastResolver() { return mode === "fast" || mode === "hoverBalanced" || mode === "hoverResponsive"; },
+            get adaptiveHoverActive() { return active && mode === "hoverAdaptive"; },
             get idleOverrideActive() { return active && idleOverride && (mode === "hoverBalanced" || mode === "hoverResponsive"); },
             hoverDelayFor: function (configuredMs, reason) {
                 if (!active) return configuredMs;
@@ -7907,12 +7912,13 @@ function colorWithAlpha(value, alpha, fallback) {
                     hoverExperiments.excluded[reason] = (hoverExperiments.excluded[reason] || 0) + 1;
                     return configuredMs;
                 }
-                if (mode !== "hoverBalanced" && mode !== "hoverResponsive") {
+                if (mode !== "hoverBalanced" && mode !== "hoverResponsive" && mode !== "hoverAdaptive") {
                     hoverExperiments.excluded.modeNotExperimental++;
                     return configuredMs;
                 }
                 hoverExperiments.eligible++;
-                var cap = mode === "hoverBalanced" ? 250 : 150;
+                var cap = mode === "hoverAdaptive" ? 250 : (mode === "hoverBalanced" ? 250 : 150);
+                if (mode === "hoverAdaptive" && (!Number.isFinite(configuredMs) || configuredMs < 250 || configuredMs > 700)) return configuredMs;
                 var applied = Math.min(configuredMs, cap);
                 if (applied < configuredMs) hoverExperiments.shortened++;
                 else hoverExperiments.noShorteningNeeded++;
@@ -7942,7 +7948,7 @@ function colorWithAlpha(value, alpha, fallback) {
             },
             start: function (requestedMode, requestedIdleOverride) {
                 idleOverride = requestedIdleOverride === true;
-                mode = ["fast", "hoverBalanced", "hoverResponsive"].indexOf(requestedMode) >= 0 ? requestedMode : "baseline";
+                mode = ["fast", "hoverBalanced", "hoverResponsive", "hoverAdaptive"].indexOf(requestedMode) >= 0 ? requestedMode : "baseline";
                 counters = empty(); universalPaths = emptyUniversalPaths(); mediaStats = emptyMediaStats(); hoverClasses = { fresh: { count: 0, total: 0 }, immediateOrUnmatched: { count: 0 } }; hoverExperiments = { observed: 0, eligible: 0, shortened: 0, noShorteningNeeded: 0, configuredDelayTotalMs: 0, appliedDelayTotalMs: 0, excluded: { modeNotExperimental: 0, specialTransition: 0, idleDelayConfigured: 0, shortOrInvalidDelay: 0, longCustomDelay: 0, unknown: 0 } }; mediaSizeBuckets = { under1MP: 0, "1to4MP": 0, "4to12MP": 0, "12MPPlus": 0 }; mediaBucketTimings = emptyBucketTimings(); cancellationAudit = emptyCancellationAudit(); hoverSwitchAudit = emptyHoverSwitchAudit(); since = Date.now(); pending = null;
                 hover = null; recent = []; lastCompleted = null; lastVisibleContext = null; active = true;
                 if (PVI.videoDiag) { PVI.videoDiag.start(); PVI.videoDiag.attach(); }
