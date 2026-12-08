@@ -74,7 +74,7 @@ try:
                 };
                 const original = await read();
                 if (!original || !Object.keys(original).length) throw Error("Missing initial sieve");
-                const candidate = {...original, CI_Recovery_Fixture:{link:"^ci-recovery\\\\.invalid/",to:"        report['status'] = 'passed'"}};
+                const candidate = {...original, CI_Recovery_Fixture:{link:"^ci-recovery\\\\.invalid/",to:"$&"}};
                 // The legacy savePrefs command does not send an acknowledgment.
                 browser.runtime.sendMessage({cmd:"savePrefs",prefs:{sieve:candidate}}).catch(()=>{});
                 for(let i=0;i<100;i++){
@@ -138,6 +138,94 @@ try:
         assert restored, "Restore did not preserve undo snapshot"
         report["checks"].append({"name":"recovery_restore_and_undo_snapshot","status":"passed"})
         driver.save_screenshot(str(reports / "sieve-recovery.png"))
+        # Exercise the recovery export endpoint and the actual Export control.
+        export_result = driver.execute_async_script("""
+            const done=arguments[arguments.length-1];
+            (async()=>{
+                const before=await browser.storage.local.get(["sieve","sieve_backup_history"]);
+                const listed=await browser.runtime.sendMessage({cmd:"sieve_recovery_list"});
+                const item=listed.backups[0];
+                const result=await browser.runtime.sendMessage({cmd:"sieve_recovery_export",index:item.index,at:item.at,count:item.count});
+                const after=await browser.storage.local.get(["sieve","sieve_backup_history"]);
+                done({ok:!!result.ok && !!result.snapshot.sieve.CI_Recovery_Fixture &&
+                    JSON.stringify(before)===JSON.stringify(after)});
+            })().catch(e=>done({ok:false,error:String(e)}));
+        """)
+        assert export_result.get("ok"), export_result
+        # Capture the exact JSON passed to the existing download helper.
+        # This checks the UI serialization, not OS-level file downloading.
+        driver.execute_script("""
+            window.__ciExport=null;
+            window.download=function(data,name){window.__ciExport={data,name};};
+        """)
+        wait.until(EC.element_to_be_clickable((By.XPATH,"//*[@id='sieve_recovery_list']//button[text()='Export']"))).click()
+        wait.until(lambda d: d.execute_script("return !!window.__ciExport"))
+        exported=driver.execute_script("return window.__ciExport")
+        assert "CI_Recovery_Fixture" in json.loads(exported["data"]), exported["name"]
+        assert exported["name"].endswith(".json")
+        report["checks"].append({"name":"recovery_export_json_read_only","status":"passed"})
+        # Populate six distinct snapshots via normal queued saves; confirm
+        # each write finishes before sending the next and measure real storage.
+        qualification=driver.execute_async_script("""
+            const done=arguments[arguments.length-1];
+            (async()=>{
+                const initial=await browser.storage.local.get("sieve");
+                const base=JSON.parse(initial.sieve);
+                for(let n=0;n<6;n++){
+                    const next={...base,CI_Qualification:{link:"ci-qualification-"+n,to:"$&"}};
+                    browser.runtime.sendMessage({cmd:"savePrefs",prefs:{sieve:next,modlist:["CI_Qualification"]}}).catch(()=>{});
+                    let saved=false;
+                    for(let i=0;i<100;i++){
+                        const x=await browser.storage.local.get(["sieve","modlist"]);
+                        if(JSON.parse(x.sieve).CI_Qualification?.link==="ci-qualification-"+n &&
+                           JSON.parse(x.modlist).includes("CI_Qualification")){saved=true;break;}
+                        await new Promise(r=>setTimeout(r,100));
+                    }
+                    if(!saved) throw Error("Save not persisted: "+n);
+                }
+                const data=await browser.storage.local.get(["sieve","modlist","sieve_backup","sieve_backup_history"]);
+                const history=JSON.parse(data.sieve_backup_history);
+                const bytes=new TextEncoder().encode(JSON.stringify(data)).length;
+                const order=history.map(x=>x.sieve.CI_Qualification?.link);
+                if(history.length!==5 || JSON.stringify(order)!==JSON.stringify([4,3,2,1,0].map(n=>"ci-qualification-"+n)))
+                    throw Error("Unexpected retention order: "+JSON.stringify(order));
+                if(!history.every(x=>x.modlist?.includes("CI_Qualification"))) throw Error("Missing protected rule metadata");
+                if(JSON.stringify(JSON.parse(data.sieve_backup))!==JSON.stringify(history[0])) throw Error("Legacy backup mismatch");
+                done({ok:true,historyCount:history.length,serializedBytes:bytes});
+            })().catch(e=>done({ok:false,error:String(e)}));
+        """)
+        assert qualification.get("ok"), qualification
+        report["checks"].append({"name":"recovery_five_snapshot_retention","status":"passed","serializedBytes":qualification["serializedBytes"]})
+        # Restore a snapshot with a distinct protected-rule list, and verify
+        # both stored rule content and historical metadata.
+        metadata=driver.execute_async_script("""
+            const done=arguments[arguments.length-1];
+            (async()=>{
+                const data=await browser.storage.local.get("sieve");
+                const current=JSON.parse(data.sieve);
+                const candidate={...current,CI_Metadata:{link:"ci-meta",to:"$&"}};
+                browser.runtime.sendMessage({cmd:"savePrefs",prefs:{sieve:candidate,modlist:["CI_Metadata"]}}).catch(()=>{});
+                for(let i=0;i<100;i++){
+                    const x=await browser.storage.local.get(["sieve","modlist"]);
+                    if(JSON.parse(x.sieve).CI_Metadata && JSON.parse(x.modlist).includes("CI_Metadata"))break;
+                    if(i===99)throw Error("Metadata candidate not saved");
+                    await new Promise(r=>setTimeout(r,100));
+                }
+                const listed=await browser.runtime.sendMessage({cmd:"sieve_recovery_list"});
+                const item=listed.backups[0];
+                const result=await browser.runtime.sendMessage({cmd:"sieve_recovery_restore",index:item.index,at:item.at,count:item.count});
+                const after=await browser.storage.local.get(["sieve","modlist","sieve_backup_history"]);
+                const restored=JSON.parse(after.sieve), mods=JSON.parse(after.modlist), undo=JSON.parse(after.sieve_backup_history)[0];
+                done({ok:!!result.ok && !restored.CI_Metadata && restored.CI_Qualification.link==="ci-qualification-5" &&
+                    JSON.stringify(mods)===JSON.stringify(["CI_Qualification"]) &&
+                    !!undo.sieve.CI_Metadata && JSON.stringify(undo.modlist)===JSON.stringify(["CI_Metadata"])});
+            })().catch(e=>done({ok:false,error:String(e)}));
+        """)
+        assert metadata.get("ok"), metadata
+        report["checks"].append({"name":"recovery_protected_metadata_restore","status":"passed"})
+        print("Recovery qualification:",json.dumps(report["checks"]),flush=True)
+
+
         report['status'] = 'passed'
 except Exception as exc:
     report['error'] = str(exc)
