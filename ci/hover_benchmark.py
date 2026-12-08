@@ -40,7 +40,9 @@ def prepare(source,dest):
         if (Number.isFinite(delay) && delay > 0) cfg.hz.delay = delay;
         var waitHide = doc.documentElement.getAttribute("data-ci-wait-hide");
         if (waitHide !== null) cfg.hz.waitHide = waitHide === "true";
-        PVI.diagV2.start(mode, override);
+        cfg.hz.adaptiveHover = mode === "productionAdaptive";
+        if (mode === "productionAdaptive" || mode === "productionOff") PVI.diagV2.stop();
+        else PVI.diagV2.start(mode, override);
         doc.documentElement.setAttribute("data-ci-hover-ready", mode + ":" + override);
     });
 '''
@@ -138,7 +140,9 @@ try:
         wait=WebDriverWait(driver,15,poll_frequency=.05)
         scenarios=[(mode,override,False,300,motion,dwell) for mode,override in MODES for motion,dwell in [(False,d) for d in DWELLS]+[(True,850)]]
         scenarios += [(mode,False,True,300,False,dwell) for mode in ("baseline","hoverAdaptive") for dwell in (100,200,850)]
-        scenarios += [(mode,False,False,delay,False,1200) for mode in ("baseline","hoverAdaptive") for delay in (150,900)]
+        scenarios += [(mode,False,False,delay,False,1200) for mode in ("baseline","hoverAdaptive","productionAdaptive","productionOff") for delay in (150,900)]
+        scenarios += [(mode,False,False,300,motion,dwell) for mode in ("productionAdaptive","productionOff") for motion,dwell in [(False,d) for d in DWELLS]+[(True,850)]]
+        scenarios += [(mode,False,True,300,False,dwell) for mode in ("productionAdaptive","productionOff") for dwell in (100,200,850)]
         for mode,override,network,delay,motion,dwell in scenarios:
             for trial in range(TRIALS):
                 key=f"{mode}-{override}-{network}-{delay}-{motion}-{dwell}-{trial}"
@@ -195,8 +199,8 @@ try:
                 if network and dwell>=850: assert resolver_requests>=1,sample
                 if network and dwell<=200: assert resolver_requests==0 and not visible,sample
                 if delay!=300: assert sample["latency_ms"]>=delay-35,sample
-                if mode=="hoverAdaptive" and motion: assert not sample["visible_during_motion"],sample
-                if mode=="hoverAdaptive" and dwell<=200: assert not visible,sample
+                if mode in ("hoverAdaptive","productionAdaptive") and motion: assert not sample["visible_during_motion"],sample
+                if mode in ("hoverAdaptive","productionAdaptive") and dwell<=200: assert not visible,sample
             rows=[s for s in report["samples"] if s["mode"]==mode and s["network"]==network and s["configured_delay"]==delay and s["idle_override"]==override and s["motion"]==motion and s["requested_dwell_ms"]==dwell]
             times=[s["latency_ms"] for s in rows if s["visible"]]
             report["groups"].append({"mode":mode,"network":network,"configured_delay":delay,"resolver_requests":sum(s["resolver_requests"] for s in rows),"idle_override":override,"motion":motion,"visible_during_motion":sum(s["visible_during_motion"] for s in rows),"dwell_ms":dwell,"n":len(rows),
@@ -205,7 +209,7 @@ try:
                 "late_visible":sum(s["visible_after_leave"] for s in rows),
                 "requests":sum(s["http_requests"] for s in rows)})
         # Separate transition scenarios: actual pointer movement, not synthetic DOM events.
-        for mode in ("baseline","hoverAdaptive"):
+        for mode in ("baseline","hoverAdaptive","productionAdaptive","productionOff"):
             for scenario in ("rapid_direct","rapid_network","inflight_leave","inflight_switch"):
                 for trial in range(TRIALS):
                     base=f"http://127.0.0.1:{server.server_port}"
@@ -294,7 +298,7 @@ try:
                         assert obs["enteredB"] is not None and sample["b_visible"] and b_requests>0,sample
                     ActionChains(driver,duration=0).move_to_element(away).perform()
         # Switch from an already visible preview, including an active hide transition.
-        for mode in ("baseline","hoverAdaptive"):
+        for mode in ("baseline","hoverAdaptive","productionAdaptive","productionOff"):
             for wait_hide in (False,True):
                 for trial in range(TRIALS):
                     base=f"http://127.0.0.1:{server.server_port}"
@@ -359,7 +363,8 @@ try:
                     assert obs["oldAfterNew"]==0 and obs["other"]==0,sample
                     ActionChains(driver,duration=0).move_to_element(away).perform()
         for wait_hide in (False,True):
-            medians={mode:statistics.median(s["b_latency_ms"] for s in report["transition_samples"] if s["mode"]==mode and s["wait_hide"]==wait_hide) for mode in ("baseline","hoverAdaptive")}
+            medians={mode:statistics.median(s["b_latency_ms"] for s in report["transition_samples"] if s["mode"]==mode and s["wait_hide"]==wait_hide) for mode in ("baseline","hoverAdaptive","productionAdaptive","productionOff")}
+            assert medians["productionAdaptive"]-medians["productionOff"]<=100,medians
             print("Transition latency guard:",json.dumps({"wait_hide":wait_hide,**medians}),flush=True)
             assert medians["hoverAdaptive"]-medians["baseline"]<=100,medians
         # Compare like-for-like network hover medians on the same runner.
@@ -370,6 +375,16 @@ try:
             "adaptive_ms":adaptive["median_latency_ms"],"delta_ms":delta,"max_regression_ms":100}
         print("Network latency guard:",json.dumps(report["network_latency_guard"]),flush=True)
         assert delta<=100,report["network_latency_guard"]
+        def median_for(mode,network,motion=False):
+            return next(g["median_latency_ms"] for g in report["groups"] if g["mode"]==mode and g["network"]==network and g["motion"]==motion and g["dwell_ms"]==850)
+        prod_direct=median_for("productionAdaptive",False)
+        off_direct=median_for("productionOff",False)
+        prod_network=median_for("productionAdaptive",True)
+        off_network=median_for("productionOff",True)
+        report["production_guard"]={"direct_on_ms":prod_direct,"direct_off_ms":off_direct,"network_on_ms":prod_network,"network_off_ms":off_network}
+        print("Production hover guard:",json.dumps(report["production_guard"]),flush=True)
+        assert prod_network-off_network<=100,report["production_guard"]
+        assert off_direct-prod_direct>=20,report["production_guard"]
         report["status"]="passed"
         print("Hover benchmark:",json.dumps(report["groups"]),flush=True)
 except Exception as e:
