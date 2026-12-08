@@ -1585,6 +1585,8 @@ var onMessage = function (ev, origin, postMessage) {
             e.postMessage({
                 cmd: "resolving",
                 post_params: post_params,
+                cache_revision: data.cache_revision,
+                rule_id: data.params.rule.id,
                 url: msg.url,
                 req_id: reqId,
                 resolve_id: msg.id,
