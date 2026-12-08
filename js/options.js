@@ -118,6 +118,23 @@ var initSieveRecovery = function () {
                 };
                 row.appendChild(label);
                 row.appendChild(button);
+                var exportButton = document.createElement("button");
+                exportButton.type = "button";
+                exportButton.textContent = "Export";
+                exportButton.onclick = function () {
+                    if (busy) return;
+                    lock(true);
+                    sendBackgroundMessage({cmd:"sieve_recovery_export",index:entry.index,at:entry.at,count:entry.count},function(result,error) {
+                        lock(false);
+                        if (error || !result || !result.ok || !result.snapshot) {
+                            status.textContent = error || (result && result.error) || "Export failed.";
+                            return;
+                        }
+                        download(JSON.stringify(result.snapshot.sieve,null,2),"imagus-sieve-backup-"+(Number.isFinite(entry.at)?entry.at:"legacy")+".json");
+                        status.textContent = "Sieve export requested. Protected-rule metadata remains in local recovery history.";
+                    });
+                };
+                row.appendChild(exportButton);
                 list.appendChild(row);
             });
         });
