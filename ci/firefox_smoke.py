@@ -59,6 +59,22 @@ try:
         finally:
             driver.set_context("content")
         assert extension_uuid, "Extension UUID not found"
+        # Exercise the real settings checkbox and normal Save path.
+        driver.get(f"moz-extension://{extension_uuid}/options.html#settings")
+        settings_wait=WebDriverWait(driver,25)
+        settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && typeof cfg.hz.adaptiveHover === 'boolean'"))
+        assert not driver.find_element(By.ID,"hz_adaptiveHover").is_selected(), "Adaptive must default off"
+        for enabled in (True,False):
+            driver.execute_script("""const e=document.getElementById('hz_adaptiveHover');
+                if(e.checked!==arguments[0])e.click();""",enabled)
+            settings_wait.until(EC.element_to_be_clickable((By.ID,"save_button"))).click()
+            def stored(d):
+                return d.execute_async_script("""const done=arguments[arguments.length-1], expected=arguments[0];
+                    browser.storage.local.get("hz").then(x=>done(!!x.hz&&JSON.parse(x.hz).adaptiveHover===expected),()=>done(false));""",enabled)
+            settings_wait.until(stored)
+            driver.refresh()
+            settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && cfg.hz.adaptiveHover === arguments[0] && document.getElementById('hz_adaptiveHover').checked === arguments[0]",enabled))
+        report["checks"].append({"name":"adaptive_hover_setting_default_off_save_reload","status":"passed"})
         driver.get(f"moz-extension://{extension_uuid}/options.html#sieve")
         wait = WebDriverWait(driver, 25)
         wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, "#sieve_recovery_panel summary")))
