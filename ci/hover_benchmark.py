@@ -1,0 +1,157 @@
+"""Test-only comparison of existing hover modes, not a user-intent classifier."""
+import copy
+import functools
+import json
+import pathlib
+import statistics
+import sys
+import tempfile
+import threading
+import time
+import zipfile
+from collections import Counter
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+from PIL import Image
+from selenium import webdriver
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+
+MODES=("baseline","hoverBalanced","hoverResponsive")
+DWELLS=(100,200,850)
+TRIALS=5
+counts=Counter()
+lock=threading.Lock()
+report={"status":"failed","samples":[],"groups":[]}
+out=pathlib.Path(sys.argv[2])
+out.parent.mkdir(parents=True,exist_ok=True)
+driver=server=None
+
+def prepare(source,dest):
+    anchor='    window.addEventListener("mousemove", PVI.onInitMouseMove, true);'
+    hook=r'''
+    // Temporary benchmark control, excluded from shipping artifacts.
+    doc.addEventListener("ci-hover-mode", function () {
+        if (!cfg || !PVI.diagV2 || PVI.sievePending) return;
+        var mode = doc.documentElement.getAttribute("data-ci-hover-mode");
+        PVI.diagV2.start(mode, mode !== "baseline");
+        doc.documentElement.setAttribute("data-ci-hover-ready", mode);
+    });
+'''
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(dest,"w") as dst:
+        for entry in src.infolist():
+            data=src.read(entry.filename)
+            if entry.filename=="defaults.jsn":
+                prefs=json.loads(data)
+                prefs["hz"].update(delay=300,delayOnIdle=True,preload=1)
+                prefs["tls"]["sieveAutoUpdate"]=False
+                data=json.dumps(prefs).encode()
+            elif entry.filename=="includes/content.js":
+                code=data.decode()
+                assert code.count(anchor)==1,"Hover control anchor changed"
+                data=code.replace(anchor,hook+anchor).encode()
+            dst.writestr(copy.copy(entry),data)
+
+class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if urlsplit(self.path).path=="/original.jpg":
+            with lock: counts[self.path]+=1
+        return super().do_GET()
+    def end_headers(self):
+        self.send_header("Cache-Control","no-store")
+        super().end_headers()
+
+OBSERVE=r"""
+const target=arguments[0], expected=arguments[1];
+window.ciHover={enter:null,leave:null,visible:null,wrong:0};
+target.addEventListener("pointerenter",()=>{window.ciHover.enter=performance.now()},{once:true});
+target.addEventListener("pointerleave",()=>{if(window.ciHover.enter!==null)window.ciHover.leave=performance.now()},{once:true});
+function poll(){
+ const t=window.ciHover;
+ if(t.enter!==null){
+   for(const img of document.images){
+     const r=img.getBoundingClientRect();
+     if(img.naturalWidth===1200&&img.naturalHeight===800&&r.width>0&&r.height>0&&img.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})){
+       if(img.currentSrc!==expected)t.wrong++;
+       else if(t.visible===null)t.visible=performance.now();
+     }
+   }
+ }
+ requestAnimationFrame(poll);
+}
+requestAnimationFrame(poll);
+"""
+
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp)
+        xpi=root/"test.xpi"
+        prepare(sys.argv[1],xpi)
+        Image.new("RGB",(1200,800),(30,120,200)).save(root/"original.jpg")
+        Image.new("RGB",(160,100),(90,100,110)).save(root/"thumb.jpg")
+        (root/"index.html").write_text("""<!doctype html><body style="padding:60px">
+        <a href="original.jpg?warmup=1" id="warm"><img src="thumb.jpg" width="160" height="100"></a>
+        <a href="original.jpg?trial=0" id="target" style="margin-left:80px"><img src="thumb.jpg" width="160" height="100"></a>
+        <div id="away" style="position:fixed;right:30px;bottom:30px;width:100px;height:100px">Away</div></body>""")
+        server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=tmp))
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        options=webdriver.FirefoxOptions()
+        options.add_argument("-headless")
+        driver=webdriver.Firefox(options=options)
+        driver.set_window_size(1280,900)
+        report["firefox_version"]=driver.capabilities.get("browserVersion")
+        driver.install_addon(str(xpi),temporary=True)
+        wait=WebDriverWait(driver,15,poll_frequency=.05)
+        for mode in MODES:
+            for dwell in DWELLS:
+                for trial in range(TRIALS):
+                    key=f"{mode}-{dwell}-{trial}"
+                    path="/original.jpg?trial="+key
+                    base=f"http://127.0.0.1:{server.server_port}"
+                    driver.get(base+"/index.html")
+                    away=driver.find_element(By.ID,"away")
+                    warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
+                    target=driver.find_element(By.CSS_SELECTOR,"#target img")
+                    driver.execute_script("arguments[0].parentNode.href=arguments[1]",target,base+path)
+                    # Warm up lazy initialization using a different media target.
+                    ActionChains(driver,duration=0).move_to_element(warm).perform()
+                    wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
+                    ActionChains(driver,duration=0).move_to_element(away).perform()
+                    time.sleep(.5)
+                    driver.execute_script("""document.documentElement.setAttribute('data-ci-hover-mode',arguments[0]);
+                    document.dispatchEvent(new Event('ci-hover-mode'));""",mode)
+                    wait.until(lambda d:d.execute_script("return document.documentElement.getAttribute('data-ci-hover-ready')") == mode)
+                    driver.execute_script(OBSERVE,target,base+path)
+                    ActionChains(driver,duration=0).move_to_element(target).pause(dwell/1000).move_to_element(away).perform()
+                    time.sleep(.65)
+                    obs=driver.execute_script("return window.ciHover")
+                    assert obs["enter"] is not None and obs["leave"] is not None,obs
+                    actual=obs["leave"]-obs["enter"]
+                    assert actual>0 and abs(actual-dwell)<180,(dwell,actual)
+                    visible=obs["visible"] is not None
+                    with lock: requests=counts[path]
+                    sample={"mode":mode,"requested_dwell_ms":dwell,"actual_dwell_ms":actual,
+                        "trial":trial,"visible":visible,"visible_after_leave":visible and obs["visible"]>obs["leave"],
+                        "latency_ms":obs["visible"]-obs["enter"] if visible else None,
+                        "wrong_visible_frames":obs["wrong"],"http_requests":requests}
+                    report["samples"].append(sample)
+                    print(json.dumps(sample),flush=True)
+                    assert obs["wrong"]==0,sample
+                    if dwell==850: assert visible and not sample["visible_after_leave"],sample
+                rows=[s for s in report["samples"] if s["mode"]==mode and s["requested_dwell_ms"]==dwell]
+                times=[s["latency_ms"] for s in rows if s["visible"]]
+                report["groups"].append({"mode":mode,"dwell_ms":dwell,"n":len(rows),
+                    "median_actual_dwell_ms":statistics.median(s["actual_dwell_ms"] for s in rows),
+                    "visible":len(times),"median_latency_ms":statistics.median(times) if times else None,
+                    "late_visible":sum(s["visible_after_leave"] for s in rows),
+                    "requests":sum(s["http_requests"] for s in rows)})
+        report["status"]="passed"
+        print("Hover benchmark:",json.dumps(report["groups"]),flush=True)
+except Exception as e:
+    report["error"]=repr(e)
+    raise
+finally:
+    out.write_text(json.dumps(report,indent=2))
+    if driver: driver.quit()
+    if server: server.shutdown();server.server_close()
