@@ -1,0 +1,57 @@
+name: Video benchmark
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: browser-actions/setup-firefox@v1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install selenium==4.29.0 Pillow==11.1.0
+      - name: Package stable and candidate
+        run: |
+          mkdir -p dist reports
+          git archive --format=zip --output=dist/stable.zip d89451c1c978624f96baa6554f4af19183b18467 -- . ':!.github' ':!ci'
+          git archive --format=zip --output=dist/candidate.zip HEAD -- . ':!.github' ':!ci'
+      - name: Benchmark native video playback
+        run: |
+          python ci/video_benchmark.py dist/stable.zip reports/video-stable.json
+          python ci/video_benchmark.py dist/candidate.zip reports/video-candidate.json
+      - name: Summarize results
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          s,c=[json.loads(Path(f'reports/video-{name}.json').read_text()) for name in ('stable','candidate')]
+          assert s['status']==c['status']=='passed'
+          assert len(s['samples'])==len(c['samples'])==40
+          key=lambda g:(g['layout'],g['slow'],g['repeat'])
+          a,b=[{key(g):g for g in x['groups']} for x in (s,c)]
+          assert a.keys()==b.keys()
+          lines=['## Native video startup (informational)','','| MP4 metadata | Slow | Repeat URL | Stable visible ms | Candidate visible ms | Stable playing ms | Candidate playing ms | Stable requests | Candidate requests |','|---|---|---|---:|---:|---:|---:|---:|---:|']
+          for k in a:
+              x,y=a[k],b[k]
+              lines.append(f"| {k[0]} | {k[1]} | {k[2]} | {x['visible_ms']:.1f} | {y['visible_ms']:.1f} | {x['playing_ms']:.1f} | {y['playing_ms']:.1f} | {x['http_requests']} | {y['http_requests']} |")
+          lines+=['','Five trials per group. Real native playback with silent H.264 fixtures and explicit autoplay permission. Slow fixture: 120ms response delay and approximate 2 MiB/s transfer. Repeat URL is not proof of a warm cache. HTTP bytes are server-side writes, not exact client consumption. No production changes or performance gate yet.']
+          summary='\n'.join(lines)
+          Path('reports/video-comparison.md').write_text(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(summary)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: video-benchmark-reports
+          path: reports/
+          if-no-files-found: warn
