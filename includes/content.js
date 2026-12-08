@@ -7917,7 +7917,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     return configuredMs;
                 }
                 hoverExperiments.eligible++;
-                var cap = mode === "hoverResponsive" ? 150 : 250;
+                var cap = mode === "hoverAdaptive" ? 250 : (mode === "hoverBalanced" ? 250 : 150);
                 if (mode === "hoverAdaptive" && (!Number.isFinite(configuredMs) || configuredMs < 250 || configuredMs > 700)) return configuredMs;
                 var applied = Math.min(configuredMs, cap);
                 if (applied < configuredMs) hoverExperiments.shortened++;
