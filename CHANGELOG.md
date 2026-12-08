@@ -1,3 +1,17 @@
+# Imagus Modern Enhanced 0.12.8 RC1
+
+Release candidate, not a stable release. Firefox MV2; unchanged Gecko ID and permissions. The v0.12.7 stable tag remains unchanged.
+
+## Changes
+- Validate incoming Sieve repository payloads and remote HTTP status; retain installed rules on failed updates.
+- Compile candidates before storage and activate after successful writes; serialize preference saves.
+- Retain up to five distinct recovery snapshots, including protected-rule metadata for new backups.
+- Sieve Recovery panel: list, confirm restore, preserve undo snapshot, export ordinary Sieve JSON.
+- Preserve the original image-loading pipeline; the preload experiment did not demonstrate consistent gains.
+
+
+---
+
 # 0.12.7 Stable — Release metadata promotion
 
 Promoted from validated 0.12.7-rc1. Runtime code unchanged; see RELEASE-NOTES.md for the qualification scope and known limitations.
