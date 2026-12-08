@@ -22,7 +22,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 out=pathlib.Path(sys.argv[2])
 out.parent.mkdir(parents=True,exist_ok=True)
 adaptive=len(sys.argv)>3 and sys.argv[3]=="adaptive"
-report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[]}
+report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[],"replay_samples":[]}
 requests=[]
 lock=threading.Lock()
 driver=server=None
@@ -126,7 +126,7 @@ try:
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(root/"tail.mp4"),"-c","copy","-movflags","+faststart",str(root/"fast.mp4")],check=True)
         Image.new("RGB",(160,90),(60,100,140)).save(root/"thumb.jpg")
         Image.new("RGB",(1200,800),(60,100,140)).save(root/"warm.jpg")
-        (root/"index.html").write_text('<!doctype html><body style="padding:60px"><a href="warm.jpg" id="warm"><img src="thumb.jpg"></a><a href="fast.mp4" id="target" style="margin-left:100px"><img src="thumb.jpg"></a><div id="away" style="position:fixed;right:30px;bottom:30px;width:100px;height:100px">Away</div></body>')
+        (root/"index.html").write_text('<!doctype html><body style="padding:60px"><a href="warm.jpg" id="warm"><img src="thumb.jpg"></a><a href="fast.mp4" id="target" style="margin-left:100px"><img src="thumb.jpg"></a><a href="fast.mp4" id="second" style="margin-left:100px"><img src="thumb.jpg"></a><div id="away" style="position:fixed;right:30px;bottom:30px;width:100px;height:100px">Away</div></body>')
         server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=tmp))
         threading.Thread(target=server.serve_forever,daemon=True).start()
         options=webdriver.FirefoxOptions()
@@ -202,6 +202,49 @@ try:
                 report["brief_samples"].append(sample)
                 print("Brief video hover:",json.dumps(sample),flush=True)
                 assert obs["hover"] is not None and not rows and not sample["visible"] and not sample["playing"],sample
+        # Same-document replay: unlike previous repeat-URL trials, keep the actual
+        # player and content-script document alive across both playback attempts.
+        for scenario in ("same_target","different_target_same_url","different_url"):
+            for trial in range(5):
+                first_path=f"/fast.mp4?slow=1&replay={scenario}-{trial}-a"
+                second_path=first_path if scenario!="different_url" else f"/fast.mp4?slow=1&replay={scenario}-{trial}-b"
+                driver.get(base+"/index.html")
+                away=driver.find_element(By.ID,"away")
+                warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
+                first=driver.find_element(By.CSS_SELECTOR,"#target img")
+                second=first if scenario=="same_target" else driver.find_element(By.CSS_SELECTOR,"#second img")
+                driver.execute_script("arguments[0].parentNode.href=arguments[1];arguments[2].parentNode.href=arguments[3]",first,base+first_path,second,base+second_path)
+                ActionChains(driver,duration=0).move_to_element(away).move_to_element(warm).perform()
+                wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
+                ActionChains(driver,duration=0).move_to_element(away).perform()
+                time.sleep(.5)
+                for phase,target,path in (("first",first,first_path),("replay",second,second_path)):
+                    with lock: before=len(requests)
+                    driver.execute_script(OBSERVE,target,base+path)
+                    ActionChains(driver,duration=0).move_to_element(target).perform()
+                    # A retained player may already have decoded data; require the
+                    # correct visible video and advancing playback, not a fresh event.
+                    wait.until(lambda d:d.execute_script("""
+                        return Array.from(document.querySelectorAll('video')).some(v=>{
+                            const r=v.getBoundingClientRect();
+                            return v.currentSrc===arguments[0]&&v.readyState>=2&&v.videoWidth===640&&v.videoHeight===360&&r.width>0&&r.height>0&&v.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&!v.paused;
+                        });""",base+path))
+                    position=driver.execute_script("return Array.from(document.querySelectorAll('video')).find(v=>v.currentSrc===arguments[0]).currentTime",base+path)
+                    wait.until(lambda d:d.execute_script("return Array.from(document.querySelectorAll('video')).some(v=>v.currentSrc===arguments[0]&&!v.paused&&v.currentTime>arguments[1]+.15)",base+path,position))
+                    obs=driver.execute_script("return window.ciVideo")
+                    ActionChains(driver,duration=0).move_to_element(away).perform()
+                    time.sleep(.65)
+                    lifecycle=driver.execute_script("""return Array.from(document.querySelectorAll('video')).map(v=>({paused:v.paused,hasSource:!!v.getAttribute('src'),readyState:v.readyState,networkState:v.networkState,visible:v.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})}));""")
+                    with lock: rows=[dict(r) for r in requests[before:] if r["path"]==path]
+                    sample={"scenario":scenario,"trial":trial,"phase":phase,
+                        "visible_ms":obs["visible"]-obs["hover"] if obs["visible"] is not None and obs["hover"] is not None else None,
+                        "http_requests":len(rows),"bytes_sent":sum(r["bytes_sent"] for r in rows),
+                        "position_at_observation":position,"errors":obs["errors"],
+                        "after_hide":lifecycle,"hidden_playing":sum(not v["paused"] and not v["visible"] for v in lifecycle)}
+                    report["replay_samples"].append(sample)
+                    print("Video replay:",json.dumps(sample),flush=True)
+                    assert sample["visible_ms"] is not None and not obs["errors"],sample
+                    # Hidden-player lifecycle is informational until its baseline is known.
         report["status"]="passed"
         print("Video benchmark:",json.dumps(report["groups"]),flush=True)
 except Exception as e:
