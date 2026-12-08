@@ -26,7 +26,7 @@ jobs:
           import json, os
           from pathlib import Path
           r=json.loads(Path('reports/hover-benchmark.json').read_text())
-          assert r['status']=='passed' and len(r['samples'])==200 and len(r['switch_samples'])==40
+          assert r['status']=='passed' and len(r['samples'])==200 and len(r['switch_samples'])==40 and len(r['transition_samples'])==20
           lines=['## Hover mode comparison','','| Mode | Network resolver | Configured delay ms | Resolver requests | Idle override | Motion | Visible during motion | Requested dwell ms | Actual median dwell ms | Visible / trials | Median visible ms | Late previews | HTTP requests |','|---|---|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---:|']
           for g in r['groups']:
               latency=g['median_latency_ms']
@@ -37,6 +37,11 @@ jobs:
           for mode,scenario in sorted({(s['mode'],s['scenario']) for s in r['switch_samples']}):
               rows=[s for s in r['switch_samples'] if s['mode']==mode and s['scenario']==scenario]
               lines.append(f"| {mode} | {scenario} | {len(rows)} | {sum(s['a_visible'] for s in rows)} | {sum(s['b_visible'] for s in rows)} | {sum(s['resolver_requests'] for s in rows)} | {sum(s['a_image_requests'] for s in rows)} |")
+          import statistics
+          lines += ['', '## Visible preview transitions', '', '| Mode | Wait for hide | Trials | Median B latency ms | Old frames after B | Other frames |','|---|---|---:|---:|---:|---:|']
+          for mode,wait_hide in sorted({(s['mode'],s['wait_hide']) for s in r['transition_samples']}):
+              rows=[s for s in r['transition_samples'] if s['mode']==mode and s['wait_hide']==wait_hide]
+              lines.append(f"| {mode} | {wait_hide} | {len(rows)} | {statistics.median(s['b_latency_ms'] for s in rows):.1f} | {sum(s['old_after_new_frames'] for s in rows)} | {sum(s['other_visible_frames'] for s in rows)} |")
           summary='\n'.join(lines)
           Path('reports/hover-comparison.md').write_text(summary)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(summary)

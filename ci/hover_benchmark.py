@@ -23,7 +23,7 @@ DWELLS=(100,200,240,280,850)
 TRIALS=5
 counts=Counter()
 lock=threading.Lock()
-report={"status":"failed","samples":[],"groups":[],"switch_samples":[]}
+report={"status":"failed","samples":[],"groups":[],"switch_samples":[],"transition_samples":[]}
 out=pathlib.Path(sys.argv[2])
 out.parent.mkdir(parents=True,exist_ok=True)
 driver=server=None
@@ -38,6 +38,8 @@ def prepare(source,dest):
         var override = doc.documentElement.getAttribute("data-ci-hover-override") === "true";
         var delay = Number(doc.documentElement.getAttribute("data-ci-hover-delay"));
         if (Number.isFinite(delay) && delay > 0) cfg.hz.delay = delay;
+        var waitHide = doc.documentElement.getAttribute("data-ci-wait-hide");
+        if (waitHide !== null) cfg.hz.waitHide = waitHide === "true";
         PVI.diagV2.start(mode, override);
         doc.documentElement.setAttribute("data-ci-hover-ready", mode + ":" + override);
     });
@@ -291,6 +293,75 @@ try:
                     else:
                         assert obs["enteredB"] is not None and sample["b_visible"] and b_requests>0,sample
                     ActionChains(driver,duration=0).move_to_element(away).perform()
+        # Switch from an already visible preview, including an active hide transition.
+        for mode in ("baseline","hoverAdaptive"):
+            for wait_hide in (False,True):
+                for trial in range(TRIALS):
+                    base=f"http://127.0.0.1:{server.server_port}"
+                    key=f"transition-{mode}-{wait_hide}-{trial}"
+                    a_path="/original.jpg?trial="+key+"-a"
+                    b_path="/original.jpg?trial="+key+"-b"
+                    driver.get(base+"/index.html")
+                    away=driver.find_element(By.ID,"away")
+                    warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
+                    first=driver.find_element(By.CSS_SELECTOR,"#target img")
+                    second=driver.find_element(By.CSS_SELECTOR,"#second img")
+                    driver.execute_script("arguments[0].parentNode.href=arguments[1];arguments[2].parentNode.href=arguments[3]",first,base+a_path,second,base+b_path)
+                    ActionChains(driver,duration=0).move_to_element(away).move_to_element(warm).perform()
+                    wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
+                    ActionChains(driver,duration=0).move_to_element(away).perform()
+                    time.sleep(.5)
+                    driver.execute_script("""document.documentElement.setAttribute('data-ci-hover-mode',arguments[0]);
+                    document.documentElement.setAttribute('data-ci-hover-override','false');
+                    document.documentElement.setAttribute('data-ci-hover-delay','300');
+                    document.documentElement.setAttribute('data-ci-wait-hide',String(arguments[1]));
+                    document.dispatchEvent(new Event('ci-hover-mode'));""",mode,wait_hide)
+                    wait.until(lambda d:d.execute_script("return document.documentElement.getAttribute('data-ci-hover-ready')")==mode+":false")
+                    ActionChains(driver,duration=0).move_to_element(first).perform()
+                    wait.until(lambda d:d.execute_script("""return Array.from(document.images).some(i=>i.currentSrc===arguments[0]&&i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))""",base+a_path))
+                    # Keep the initial preview visible long enough for its opening animation.
+                    time.sleep(.2)
+                    driver.execute_script("""
+                    const b=arguments[0],aURL=arguments[1],bURL=arguments[2];
+                    window.ciTransition={enter:null,visible:null,oldAfterNew:0,other:0};
+                    // The visible popup can intercept element-level events; use coordinates.
+                    document.addEventListener("pointermove",e=>{
+                        const t=window.ciTransition,r=b.getBoundingClientRect();
+                        if(t.enter===null&&e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom)t.enter=performance.now();
+                    },true);
+                    function poll(){
+                        const t=window.ciTransition;
+                        if(t.enter!==null){
+                            for(const img of document.images){
+                                const r=img.getBoundingClientRect();
+                                if(img.naturalWidth!==1200||img.naturalHeight!==800||!r.width||!r.height||!img.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
+                                if(img.currentSrc===bURL){if(t.visible===null)t.visible=performance.now();}
+                                else if(img.currentSrc===aURL){if(t.visible!==null)t.oldAfterNew++;}
+                                else t.other++;
+                            }
+                        }
+                        requestAnimationFrame(poll);
+                    }
+                    requestAnimationFrame(poll);
+                    """,second,base+a_path,base+b_path)
+                    # A short neutral gap starts hiding A before entering B.
+                    ActionChains(driver,duration=0).move_to_element(away).pause(.025).move_to_element(second).perform()
+                    time.sleep(1.1)
+                    obs=driver.execute_script("return window.ciTransition")
+                    with lock: a_requests=counts[a_path]; b_requests=counts[b_path]
+                    sample={"mode":mode,"wait_hide":wait_hide,"trial":trial,
+                        "b_latency_ms":obs["visible"]-obs["enter"] if obs["visible"] is not None and obs["enter"] is not None else None,
+                        "old_after_new_frames":obs["oldAfterNew"],"other_visible_frames":obs["other"],
+                        "a_requests":a_requests,"b_requests":b_requests}
+                    report["transition_samples"].append(sample)
+                    print("Transition qualification:",json.dumps(sample),flush=True)
+                    assert sample["b_latency_ms"] is not None and b_requests>0,sample
+                    assert obs["oldAfterNew"]==0 and obs["other"]==0,sample
+                    ActionChains(driver,duration=0).move_to_element(away).perform()
+        for wait_hide in (False,True):
+            medians={mode:statistics.median(s["b_latency_ms"] for s in report["transition_samples"] if s["mode"]==mode and s["wait_hide"]==wait_hide) for mode in ("baseline","hoverAdaptive")}
+            print("Transition latency guard:",json.dumps({"wait_hide":wait_hide,**medians}),flush=True)
+            assert medians["hoverAdaptive"]-medians["baseline"]<=100,medians
         # Compare like-for-like network hover medians on the same runner.
         baseline=next(g for g in report["groups"] if g["network"] and g["mode"]=="baseline" and g["dwell_ms"]==850)
         adaptive=next(g for g in report["groups"] if g["network"] and g["mode"]=="hoverAdaptive" and g["dwell_ms"]==850)
