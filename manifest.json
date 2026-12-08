@@ -52,14 +52,14 @@
   "browser_action": {
     "default_popup": "popup.html",
     "default_icon": {
-      "128": "icon.png",
-      "18": "icon-18.png"
+      "18": "icon-18.png",
+      "128": "icon.png"
     },
-    "default_title": "Imagus Modern Enhanced 0.12.7\nOpen quick actions"
+    "default_title": "Imagus Modern Enhanced 0.12.8 RC1\nOpen quick actions"
   },
   "icons": {
-    "128": "icon.png",
-    "18": "icon-18.png"
+    "18": "icon-18.png",
+    "128": "icon.png"
   },
   "manifest_version": 2,
   "name": "Imagus Modern (Enhanced)",
@@ -76,7 +76,7 @@
     "downloads",
     "history"
   ],
-  "version": "0.12.7",
+  "version": "0.12.8",
   "browser_specific_settings": {
     "gecko": {
       "id": "imagus-modern-enhanced@yourdomain.com",
@@ -87,5 +87,5 @@
       }
     }
   },
-  "version_name": "0.12.7"
+  "version_name": "0.12.8 RC1"
 }

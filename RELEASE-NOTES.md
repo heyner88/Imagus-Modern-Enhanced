@@ -1,3 +1,25 @@
+# Imagus Modern Enhanced 0.12.8 RC1
+
+Release candidate, not a stable release. Firefox MV2; unchanged Gecko ID and permissions. The v0.12.7 stable tag remains unchanged.
+
+## Changes
+- Validate incoming Sieve repository payloads and remote HTTP status; retain installed rules on failed updates.
+- Compile candidates before storage and activate after successful writes; serialize preference saves.
+- Retain up to five distinct recovery snapshots, including protected-rule metadata for new backups.
+- Sieve Recovery panel: list, confirm restore, preserve undo snapshot, export ordinary Sieve JSON.
+- Preserve the original image-loading pipeline; the preload experiment did not demonstrate consistent gains.
+
+## Qualification
+Pre-RC PR #15 passed Firefox validation and image benchmarks (runs 47962264954 and 47962264952). Real Firefox verified installation, 24 MP preview, cancellation, restoration, undo, export payload, five-snapshot retention and protected metadata restoration. The test measured 3,972,631 serialized bytes for the selected Sieve storage keys, not browser quota usage. RC packaging must pass its own CI.
+
+## Limitations
+Export contains rules only; protection metadata is retained locally. Actual OS download, quota exhaustion, stale edits in multiple settings tabs, direct storage writes and live third-party resolver compatibility are not fully qualified. No claim of speed improvement. Unsigned candidate ZIP; temporary install disappears on restart.
+
+## Manual qualification
+Use a separate Firefox profile, keep stable and export preferences/rules first. Load the candidate manifest via about:debugging. Test ordinary hovering, Flickr/Wikimedia large images, Reddit images/galleries/videos, pin/close/shortcuts, custom Sieve update and protected rules, recovery restore/undo/export, preferences persistence and normal browsing with diagnostics off. Report regressions before stable promotion. The same Gecko ID means this is not a separately installable companion in the same profile.
+
+---
+
 # Imagus Modern Enhanced 0.12.7 — Stable release notes
 
 ## Release decision
