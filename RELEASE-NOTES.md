@@ -1,6 +1,6 @@
-# Imagus Modern Enhanced 0.12.8 RC1
+# Imagus Modern Enhanced 0.12.8 — Stable release notes
 
-Release candidate, not a stable release. Firefox MV2; unchanged Gecko ID and permissions. The v0.12.7 stable tag remains unchanged.
+Promoted from RC1 after the project owner reported all nine manual Firefox qualification checks passed on December 8, 2026. Stable promotion modifies release metadata and documentation only. Firefox MV2; unchanged Gecko ID and permissions. The v0.12.7 stable tag remains unchanged.
 
 ## Changes
 - Validate incoming Sieve repository payloads and remote HTTP status; retain installed rules on failed updates.
@@ -10,13 +10,13 @@ Release candidate, not a stable release. Firefox MV2; unchanged Gecko ID and per
 - Preserve the original image-loading pipeline; the preload experiment did not demonstrate consistent gains.
 
 ## Qualification
-Pre-RC PR #15 passed Firefox validation and image benchmarks (runs 47962264954 and 47962264952). Real Firefox verified installation, 24 MP preview, cancellation, restoration, undo, export payload, five-snapshot retention and protected metadata restoration. The test measured 3,972,631 serialized bytes for the selected Sieve storage keys, not browser quota usage. RC packaging must pass its own CI.
+Pre-RC PR #15 passed Firefox validation and image benchmarks (runs 47962264954 and 47962264952). Real Firefox verified installation, 24 MP preview, cancellation, restoration, undo, export payload, five-snapshot retention and protected metadata restoration. The test measured 3,972,631 serialized bytes for the selected Sieve storage keys, not browser quota usage. RC1 also passed its own Firefox validation and image benchmark (47967890614, 47967890688) and post-merge Firefox validation (47971658675). Stable packaging requires its own CI.
 
 ## Limitations
-Export contains rules only; protection metadata is retained locally. Actual OS download, quota exhaustion, stale edits in multiple settings tabs, direct storage writes and live third-party resolver compatibility are not fully qualified. No claim of speed improvement. Unsigned candidate ZIP; temporary install disappears on restart.
+Export contains rules only; protection metadata is retained locally. The owner reported successful manual export and live-site checks. Automated OS-level download, quota exhaustion, stale edits in multiple settings tabs, direct storage writes and exhaustive third-party resolver compatibility are not fully qualified. No claim of speed improvement. Unsigned stable source ZIP; temporary install disappears on restart.
 
-## Manual qualification
-Use a separate Firefox profile, keep stable and export preferences/rules first. Load the candidate manifest via about:debugging. Test ordinary hovering, Flickr/Wikimedia large images, Reddit images/galleries/videos, pin/close/shortcuts, custom Sieve update and protected rules, recovery restore/undo/export, preferences persistence and normal browsing with diagnostics off. Report regressions before stable promotion. The same Gecko ID means this is not a separately installable companion in the same profile.
+## Manual qualification and installation
+The owner reported passing ordinary hovering, Flickr, Wikimedia above 12 MP, Reddit images/galleries/videos, preview controls, Sieve updates and protected rules, recovery restore/undo, backup export, and settings persistence/normal browsing. These are owner-reported results, not independently reproduced manual tests. Keep the 0.12.7 stable package and export preferences/rules before upgrading. For temporary installation use about:debugging and select manifest.json in the extracted ZIP. Persistent installation requires appropriate Firefox signing. The same Gecko ID means this is not a separately installable companion in the same profile.
 
 ---
 

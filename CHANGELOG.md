@@ -1,6 +1,6 @@
-# Imagus Modern Enhanced 0.12.8 RC1
+# Imagus Modern Enhanced 0.12.8 Stable
 
-Release candidate, not a stable release. Firefox MV2; unchanged Gecko ID and permissions. The v0.12.7 stable tag remains unchanged.
+Promoted from RC1 on December 8, 2026, after all nine owner-reported manual checks passed. Release metadata and documentation only; runtime unchanged. Firefox MV2; unchanged Gecko ID and permissions. The v0.12.7 stable tag remains unchanged.
 
 ## Changes
 - Validate incoming Sieve repository payloads and remote HTTP status; retain installed rules on failed updates.
