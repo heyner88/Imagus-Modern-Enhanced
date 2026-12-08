@@ -196,6 +196,35 @@ try:
         """)
         assert qualification.get("ok"), qualification
         report["checks"].append({"name":"recovery_five_snapshot_retention","status":"passed","serializedBytes":qualification["serializedBytes"]})
+        # Restore a snapshot with a distinct protected-rule list, and verify
+        # both stored rule content and historical metadata.
+        metadata=driver.execute_async_script("""
+            const done=arguments[arguments.length-1];
+            (async()=>{
+                const data=await browser.storage.local.get("sieve");
+                const current=JSON.parse(data.sieve);
+                const candidate={...current,CI_Metadata:{link:"ci-meta",to:"$&"}};
+                browser.runtime.sendMessage({cmd:"savePrefs",prefs:{sieve:candidate,modlist:["CI_Metadata"]}}).catch(()=>{});
+                for(let i=0;i<100;i++){
+                    const x=await browser.storage.local.get(["sieve","modlist"]);
+                    if(JSON.parse(x.sieve).CI_Metadata && JSON.parse(x.modlist).includes("CI_Metadata"))break;
+                    if(i===99)throw Error("Metadata candidate not saved");
+                    await new Promise(r=>setTimeout(r,100));
+                }
+                const listed=await browser.runtime.sendMessage({cmd:"sieve_recovery_list"});
+                const item=listed.backups[0];
+                const result=await browser.runtime.sendMessage({cmd:"sieve_recovery_restore",index:item.index,at:item.at,count:item.count});
+                const after=await browser.storage.local.get(["sieve","modlist","sieve_backup_history"]);
+                const restored=JSON.parse(after.sieve), mods=JSON.parse(after.modlist), undo=JSON.parse(after.sieve_backup_history)[0];
+                done({ok:!!result.ok && !restored.CI_Metadata && restored.CI_Qualification.link==="ci-qualification-5" &&
+                    JSON.stringify(mods)===JSON.stringify(["CI_Qualification"]) &&
+                    !!undo.sieve.CI_Metadata && JSON.stringify(undo.modlist)===JSON.stringify(["CI_Metadata"])});
+            })().catch(e=>done({ok:false,error:String(e)}));
+        """)
+        assert metadata.get("ok"), metadata
+        report["checks"].append({"name":"recovery_protected_metadata_restore","status":"passed"})
+        print("Recovery qualification:",json.dumps(report["checks"]),flush=True)
+
 
         report['status'] = 'passed'
 except Exception as exc:
