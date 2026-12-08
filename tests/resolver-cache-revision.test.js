@@ -15,6 +15,7 @@ function make(){
 }
 const ctx=make(), old=ctx.getResolveCacheRevision();
 function write(c,revision){
+ c.origin={tab:{id:1,incognito:false},frameId:0,url:"https://fixture.invalid/page"};
  c.msg={cmd:"resolve_cache",url:"https://fixture.invalid",rule_id:7,cache:JSON.stringify("media"),cache_revision:revision};
  vm.runInContext("switch(msg.cmd){"+handler+"}",c);
 }
