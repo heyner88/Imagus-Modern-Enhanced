@@ -1,0 +1,41 @@
+name: Cache policy benchmark
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Qualify cache policies
+        run: node ci/cache_policy_benchmark.cjs
+      - name: Summarize
+        run: |
+          node <<'JS'
+          const fs=require('node:fs');
+          const r=require('./reports/cache-policy.json');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+            '## Cache saturation qualification',
+            '',
+            '| Policy | Capacity |',
+            '|---|---:|',
+            '| Rule candidates (LRU) | '+r.ruleMax+' |',
+            '| Preload URLs (FIFO) | '+r.preloadMax+' |',
+            '',
+            'Stress: '+r.distinctStressUrls+' distinct URLs per cache, with repeated lookups and preload attempts.',
+            '',
+            'Actual production method bodies, synthetic rules and stub Image constructor. Heap observations describe Node only; no browser memory or network transfer claims.'
+          ].join('\n'));
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cache-policy-report
+          path: reports/
+          if-no-files-found: warn
