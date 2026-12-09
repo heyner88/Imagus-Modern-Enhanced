@@ -367,19 +367,26 @@ var initOptimizationDashboard = function () {
     refresh.click();
 };
 
-var performancePanelReady = false;
-var initPerformancePanel = function () {
-    if (!performancePanelReady) {
-        initFastResolverV2Panel();
-        initSieveOverlayPanel();
-        initOptimizationDashboard();
-        performancePanelReady = true;
-        return;
+var initExperimentalOptimizations = function () {
+    var panel = $("experimental_optimizations");
+    if (!panel || panel.optimizationsReady) return;
+    panel.optimizationsReady = true;
+    var initialized = false;
+    function refresh() {
+        if (!panel.open) return;
+        if (!initialized) {
+            initFastResolverV2Panel();
+            initSieveOverlayPanel();
+            initOptimizationDashboard();
+            initialized = true;
+        } else {
+            $("fast_resolver_v2_refresh").click();
+            $("sieve_overlay_refresh").click();
+            $("optimization_dashboard_refresh").click();
+        }
     }
-    // Revisit the section using the authoritative background state.
-    $("fast_resolver_v2_refresh").click();
-    $("sieve_overlay_refresh").click();
-    $("optimization_dashboard_refresh").click();
+    panel.addEventListener("toggle", refresh);
+    refresh();
 };
 
 var initDiagPanel = function () {
@@ -1270,9 +1277,9 @@ var initSettingsSearch = function () {
      ["grants","grants","Website permissions and exclusions","grants allow block"],
      ["sieve","sieve_recovery_panel","Sieve Recovery","backup restore rules"],
      ["sieve","sieve_search","Search Sieve rules","filter rule names"],
-     ["performance","fast_resolver_v2_enabled","Fast Resolver","50 ms resolver scheduling"],
-     ["performance","sieve_overlay_enabled","Local Sieve optimization layer","Reddit optimization"],
-     ["performance","optimization_dashboard_refresh","Optimization dashboard","performance status"],
+     ["info","fast_resolver_v2_enabled","Fast Resolver","50 ms resolver scheduling"],
+     ["info","sieve_overlay_enabled","Local Sieve optimization layer","Reddit optimization"],
+     ["info","optimization_dashboard_refresh","Optimization dashboard","performance status"],
      ["info","diag_v2_mode","Developer diagnostics","video preview timing capture"],
      ["info","diag_debug_mode","Advanced diagnostics","debug self check"],
      ["info","rule_test_url","Rule tester","test URL match"]].forEach(function (item) {
@@ -1513,9 +1520,9 @@ window.onhashchange = function () {
     }
 
     if (hash === "sieve") initSieveRecovery();
-    if (hash === "performance") initPerformancePanel();
 
     if (hash === "info") {
+        initExperimentalOptimizations();
         initDiagPanel();
         refreshDiagSnapshot();
     }
