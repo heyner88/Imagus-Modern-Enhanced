@@ -1285,10 +1285,12 @@ window.onhashchange = function () {
 
     if (menu.active) {
         menu.active.classList.remove("active");
+        menu.active.removeAttribute("aria-current");
     }
 
     if ((menu.active = menu.querySelector('a[href="#' + hash + '"]'))) {
         menu.active.classList.add("active");
+        menu.active.setAttribute("aria-current", "page");
     }
 };
 
