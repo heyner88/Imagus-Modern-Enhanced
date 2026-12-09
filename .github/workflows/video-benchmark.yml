@@ -38,7 +38,7 @@ jobs:
           s,c,p=[json.loads(Path(f'reports/video-{name}.json').read_text()) for name in ('stable','candidate','adaptive')]
           assert s['status']==c['status']==p['status']=='passed'
           assert len(s['samples'])==len(c['samples'])==len(p['samples'])==40
-          assert all(len(x['brief_samples'])==10 and len(x['replay_samples'])==60 and len(x['abandon_samples'])==15 and len(x['resolved_samples'])==15 for x in (s,c,p))
+          assert all(len(x['brief_samples'])==10 and len(x['replay_samples'])==60 and len(x['abandon_samples'])==15 and len(x['resolved_samples'])==15 and len(x['compatibility_samples'])==15 for x in (s,c,p))
           key=lambda g:(g['layout'],g['slow'],g['repeat'])
           a,b,d=[{key(g):g for g in x['groups']} for x in (s,c,p)]
           assert a.keys()==b.keys()==d.keys()
@@ -72,6 +72,12 @@ jobs:
                   median=round(statistics.median(times),1) if times else '-'
                   lines.append(f"| {name} | {scenario} | {len(rows)} | {median} | {sum(x['resolver_requests'] for x in rows)} | {sum(x['video_requests'] for x in rows)} | {sum(x['replacement_requests'] for x in rows)} |")
           lines+=['','A temporary deterministic Sieve rule and 120ms resolver endpoint exercise the actual network resolver and native player. No third-party sites, streaming or audio qualification.']
+          lines+=['','## Final native playback compatibility','','| Configuration | Scenario | Trials | Median visible ms | Errors |','|---|---|---:|---:|---:|']
+          for name,report in [('stable',s),('off',c),('adaptive',p)]:
+              for scenario in sorted({x['scenario'] for x in report['compatibility_samples']}):
+                  rows=[x for x in report['compatibility_samples'] if x['scenario']==scenario]
+                  lines.append(f"| {name} | {scenario} | {len(rows)} | {statistics.median(x['visible_ms'] for x in rows):.1f} | {sum(x['errors'] for x in rows)} |")
+          lines+=['','Audio-bearing H.264/AAC and VP9/Opus fixtures verify native playback, not actual speaker output. Failed resolver response followed by successful distinct-target resolution. HLS/DASH and website-specific behavior remain outside scope.']
           summary='\n'.join(lines)
           Path('reports/video-comparison.md').write_text(summary)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(summary)
