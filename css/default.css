@@ -1540,42 +1540,6 @@ body[data-theme$="_MODERN"] #nav_menu > a[href="#info"] {
 }
 
 
-/* Keep appearance rows contained and aligned; avoid legacy float overflow. */
-body[data-theme$="_MODERN"] #appearance_sec .appearance_settings .prow {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
-    min-height: var(--control-height);
-}
-body[data-theme$="_MODERN"] #appearance_sec .appearance_settings .prow > label,
-body[data-theme$="_MODERN"] #appearance_sec .appearance_settings .prow > span {
-    width: auto;
-    max-width: 100%;
-    margin: 0;
-    padding-top: 0;
-    float: none;
-}
-body[data-theme$="_MODERN"] #appearance_sec .appearance_settings .prow > span {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-}
-body[data-theme$="_MODERN"] #appearance_sec .appearance_settings select,
-body[data-theme$="_MODERN"] #appearance_sec .appearance_settings input {
-    margin: 0;
-    max-width: 100%;
-}
-@media (max-width: 600px) {
-    body[data-theme$="_MODERN"] #appearance_sec .appearance_settings .prow {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 5px;
-    }
-    body[data-theme$="_MODERN"] #appearance_sec .appearance_settings .prow > span {
-        justify-content: flex-start;
-    }
-}
-
 /* All Sieve tile states must use the same theme palette. */
 body[data-theme$="_MODERN"] #sieve_container > div > span {
     background: var(--surface-muted);
@@ -1820,3 +1784,55 @@ body[data-theme$="_MODERN"] #nav_menu > a[href="#profiles"] {
 #profiles_sec #site_profile_host { width: 100%; max-width: 320px; }
 #profiles_sec #site_profile_delay:disabled { opacity: .6; }
 #profiles_sec #site_profile_save { border-color: var(--accent-strong); }
+
+/* Shared layout for conventional label/control rows, not legacy inline
+   activation, textarea, shortcut, or dynamic Sieve editor layouts. */
+body[data-theme$="_MODERN"] section .prow:has(> label:not(.checkbox)):has(> span:not(.clean)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 12px;
+}
+body[data-theme$="_MODERN"] section .prow:has(> label:not(.checkbox)):has(> span:not(.clean)) > :is(label:not(.checkbox), span:not(.clean)) {
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding-block: 0;
+    float: none;
+}
+body[data-theme$="_MODERN"] section .prow:has(> label:not(.checkbox)) > label:not(.checkbox) {
+    overflow-wrap: anywhere;
+}
+body[data-theme$="_MODERN"] section .prow:has(> label:not(.checkbox)) > span:not(.clean) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+body[data-theme$="_MODERN"] section .prow:has(> label:not(.checkbox)) > span:not(.clean) > :is(input, select, .checkbox) {
+    margin: 0;
+    max-width: 100%;
+}
+body[data-theme$="_MODERN"] section .prow:has(> label:not(.checkbox)) > span:not(.clean) > input[type="range"] {
+    min-width: 0;
+}
+/* Grid must never reveal hidden advanced or platform-specific rows. */
+body[data-theme$="_MODERN"]:not(.advanced) section .prow.advanced:not(.settings_search_hit),
+body[data-theme$="_MODERN"].firefox section .prow.firefox,
+body[data-theme$="_MODERN"].chrome section .prow.chrome,
+body[data-theme$="_MODERN"].opera section .prow.opera,
+body[data-theme$="_MODERN"].safari section .prow.safari,
+body[data-theme$="_MODERN"].maxthon section .prow.maxthon {
+    display: none;
+}
+@media (max-width: 600px) {
+    body[data-theme$="_MODERN"] section .prow:has(> label:not(.checkbox)):has(> span:not(.clean)) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 5px;
+    }
+    body[data-theme$="_MODERN"] section .prow:has(> label:not(.checkbox)) > span:not(.clean) {
+        justify-content: flex-start;
+    }
+}
