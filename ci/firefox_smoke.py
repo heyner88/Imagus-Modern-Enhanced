@@ -63,6 +63,26 @@ try:
         driver.get(f"moz-extension://{extension_uuid}/options.html#settings")
         settings_wait=WebDriverWait(driver,25)
         settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && typeof cfg.hz.adaptiveHover === 'boolean'"))
+        # Verify actual computed card backgrounds in every supported theme.
+        original_theme = driver.execute_script("return document.body.dataset.theme")
+        theme_surfaces = {}
+        try:
+            for theme in ("LIGHT_MODERN", "DARK_MODERN", "HIGH_CONTRAST_MODERN", "SYSTEM_MODERN"):
+                driver.execute_script("applySettingsTheme(arguments[0])", theme)
+                settings_wait.until(lambda d:d.execute_script("""const link=document.getElementById('theme_stylesheet');
+                    return link.sheet && link.sheet.href.endsWith('/'+arguments[0]+'.css') && link.sheet.cssRules.length>0;""",theme))
+                colors = driver.execute_script("""return Array.from(document.querySelectorAll('section fieldset')).map(e=>({
+                    group:e.querySelector('legend')?.textContent.trim()||e.className,
+                    color:getComputedStyle(e).backgroundColor
+                }));""")
+                assert len(colors)>=15, colors
+                assert len({c["color"] for c in colors})==1, (theme, colors)
+                theme_surfaces[theme]={"cards":len(colors),"color":colors[0]["color"]}
+        finally:
+            driver.execute_script("applySettingsTheme(arguments[0])", original_theme)
+            settings_wait.until(lambda d:d.execute_script("""const link=document.getElementById('theme_stylesheet');
+                return link.sheet && link.sheet.href.endsWith('/'+arguments[0]+'.css');""",original_theme))
+        report["checks"].append({"name":"consistent_settings_card_surfaces","status":"passed","themes":theme_surfaces})
         # Independently enumerate static editable controls on all settings pages.
         # Search each by its stable identifier and verify a result points to it.
         settings_wait.until(lambda d: d.find_element(By.ID,"search_input").is_displayed())
