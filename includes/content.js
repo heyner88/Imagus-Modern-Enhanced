@@ -4,21 +4,33 @@
 
 // Throttle utility for high-frequency events
 function throttle(fn, wait) {
-    var last = 0, timeout;
-    return function throttled() {
+    var last = 0, timeout = null;
+    function cancelPending() {
+        if (timeout !== null) {
+            clearTimeout(timeout);
+            timeout = null;
+        }
+    }
+    function throttled() {
         var now = Date.now();
         var args = arguments, ctx = this;
+        cancelPending();
         if (now - last >= wait) {
             last = now;
             fn.apply(ctx, args);
         } else {
-            clearTimeout(timeout);
             timeout = setTimeout(function() {
+                timeout = null;
                 last = Date.now();
                 fn.apply(ctx, args);
             }, wait - (now - last));
         }
+    }
+    throttled.cancel = function () {
+        cancelPending();
+        last = 0;
     };
+    return throttled;
 }
 
 // Share only the raw in-flight GET response within this content-script document.
@@ -4905,6 +4917,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             } else {
                 win.removeEventListener("mousemove", PVI._throttled_m_move, true);
+                PVI._throttled_m_move.cancel();
             }
 
             if (PVI.state < 3 || PVI.LDR_msg || PVI.state === null) {
@@ -4999,6 +5012,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (PVI.state) {
                 win.removeEventListener("mousemove", PVI._throttled_m_move, true);
             }
+            PVI._throttled_m_move.cancel();
 
             PVI.node = null;
             clearTimeout(PVI.timers.delayed_loader);
