@@ -57,6 +57,18 @@ function adaptiveHoverDelay(enabled, delay, special, unresolved) {
 }
 // End adaptive hover policy.
 
+// Only reuse the exact descriptor dispatched for the current hover.
+// Do not suppress POST, local rules, preload work, or an expired request.
+function canReuseHoverResolve(descriptor, currentDescriptor, now) {
+    return !!descriptor && descriptor === currentDescriptor &&
+        typeof descriptor.URL === "string" && /^https?:\/\/[^\s]+$/i.test(descriptor.URL) &&
+        !!descriptor.params && !!descriptor.params.rule && !descriptor.params.rule.skip_resolve &&
+        Number.isInteger(descriptor.hoverResolveId) && descriptor.hoverResolveId >= 0 &&
+        Number.isFinite(descriptor.hoverResolveSentAt) &&
+        now >= descriptor.hoverResolveSentAt && now - descriptor.hoverResolveSentAt < 30000;
+}
+// End hover resolver dispatch guard.
+
 function parseJSONSetting(value, fallback) {
     if (value && typeof value === "object") {
         return value;
@@ -2867,17 +2879,23 @@ function colorWithAlpha(value, alpha, fallback) {
                 clearTimeout(PVI.timers.resolver);
             }
 
-            trg.IMGS_c_resolved = { URL: URL, params: params };
+            var descriptor = trg.IMGS_c_resolved = { URL: URL, params: params };
+            var hoverDispatch = !PVI.resolve_delay;
             PVI.timers.resolver = setTimeout(function () {
                 PVI.timers.resolver = null;
 
                 if (PVI.diagV2.active) PVI.diagV2.resolveSent(trg);
+                var resolveId = PVI.resolving.push(trg) - 1;
                 Port.send({
                     cmd: "resolve",
                     url: URL,
                     params: params,
-                    id: PVI.resolving.push(trg) - 1,
+                    id: resolveId,
                 });
+                if (hoverDispatch && trg === PVI.TRG && trg.IMGS_c_resolved === descriptor) {
+                    descriptor.hoverResolveId = resolveId;
+                    descriptor.hoverResolveSentAt = Date.now();
+                }
             }, !PVI.resolve_delay && ((PVI.diagV2.active && PVI.diagV2.fastResolver) ||
                 (cfg.tls && cfg.tls.fastResolverEnabled)) ? 50 :
                 (PVI.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay))));
@@ -6222,6 +6240,11 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             if (src === null || (src && src.params) || src === false) {
+                // The idle preview timer may run just after the resolver timer.
+                // Keep waiting for the request already sent for this descriptor.
+                if (canReuseHoverResolve(src, PVI.TRG.IMGS_c_resolved, Date.now())) {
+                    src = null;
+                }
                 if (
                     src === false ||
                     (src &&
@@ -7022,6 +7045,11 @@ function colorWithAlpha(value, alpha, fallback) {
             } else if (d.cmd === "resolved") {
                 // id can be -1
                 var trg = PVI.resolving[d.id] || PVI.TRG;
+                var completedDescriptor = trg && trg.IMGS_c_resolved;
+                if (completedDescriptor && completedDescriptor.hoverResolveId === d.id) {
+                    delete completedDescriptor.hoverResolveId;
+                    delete completedDescriptor.hoverResolveSentAt;
+                }
                 if (PVI.diagV2.active) PVI.diagV2.resolveReceived(trg, d);
                 var rule = cfg.sieve[d.params.rule.id];
 

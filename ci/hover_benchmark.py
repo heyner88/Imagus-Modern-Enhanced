@@ -196,7 +196,9 @@ try:
                 print(json.dumps(sample),flush=True)
                 assert obs["wrong"]==0,sample
                 if dwell>=850: assert visible and not sample["visible_after_leave"],sample
-                if network and dwell>=850: assert resolver_requests>=1,sample
+                if network and dwell>=850:
+                    assert resolver_requests>=1,sample
+                    if mode in ("baseline","hoverAdaptive","productionOff","productionAdaptive"): assert resolver_requests==1,sample
                 if network and dwell<=200: assert resolver_requests==0 and not visible,sample
                 if delay!=300: assert sample["latency_ms"]>=delay-35,sample
                 if mode in ("hoverAdaptive","productionAdaptive") and motion: assert not sample["visible_during_motion"],sample

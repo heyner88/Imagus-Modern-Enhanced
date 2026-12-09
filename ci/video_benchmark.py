@@ -22,6 +22,8 @@ from selenium.webdriver.support.ui import WebDriverWait
 out=pathlib.Path(sys.argv[2])
 out.parent.mkdir(parents=True,exist_ok=True)
 adaptive=len(sys.argv)>3 and sys.argv[3]=="adaptive"
+with zipfile.ZipFile(sys.argv[1]) as package:
+    dispatch_guard=b"function canReuseHoverResolve(" in package.read("includes/content.js")
 report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[],"replay_samples":[],"abandon_samples":[],"resolved_samples":[]}
 requests=[]
 resolver_requests=[]
@@ -387,6 +389,7 @@ try:
                     assert nr==nm==0 and sample["visible_ms"] is None and obs["playing"] is None,sample
                 elif scenario=="play":
                     assert nr>=1 and nm>=1 and sample["visible_ms"] is not None,sample
+                    if dispatch_guard: assert nr==1 and nm==1,sample
                 else:
                     assert nr>=1 and nb>=1 and nm==0 and not sample["abandoned_visible"] and sample["visible_ms"] is not None,sample
         report["status"]="passed"
