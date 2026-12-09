@@ -1210,7 +1210,10 @@ var initSettingsSearch = function () {
             ? clean(new DOMParser().parseFromString(_(field.dataset.lng) || "", "text/html").body.textContent)
             : field.getAttribute(attr) || "";
     };
-    document.querySelectorAll("form > section input, form > section select, form > section textarea").forEach(function (field) {
+    Array.from(menu.querySelectorAll("a[href]")).forEach(function (link) {
+        var page = $(link.hash.slice(1) + "_sec");
+        if (!page) return;
+        page.querySelectorAll("input, select, textarea").forEach(function (field) {
         if (!controlKey(field) || field.readOnly || field.type === "hidden" || platformHidden(field) ||
             field.closest("#sieve_container, #sieve_recovery_panel, #sieve_tips")) return;
         var section = field.closest("section"), route = section.id.replace(/_sec$/, "");
@@ -1229,6 +1232,7 @@ var initSettingsSearch = function () {
             text(group && group.querySelector("legend"))].join(" ");
         // Individual controls may share a row (e.g. paired shortcuts).
         add(route, field, label, keywords);
+        });
     });
     add("settings", $("tls_advanced"), text(document.querySelector('label[for="tls_advanced"]:not(.checkbox)')) || "Advanced", "advanced settings show options tls_advanced");
     // Explicit canonical aliases for common preferences, independent of the
