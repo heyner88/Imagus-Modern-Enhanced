@@ -1,13 +1,6 @@
 name: Large page benchmark
 on:
-  pull_request:
-    paths:
-      - 'includes/**'
-      - 'defaults.jsn'
-      - 'sieve.jsn'
-      - 'manifest.json'
-      - 'ci/large_page_benchmark.py'
-      - '.github/workflows/large-page-benchmark.yml'
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
