@@ -135,10 +135,10 @@
 					<label for="hz_settingsCSS" data-lng="SETTINGS_CSS" title="Choose the color theme for the extension UI."></label>
 					<span>
 						<select id="hz_settingsCSS" name="hz_settingsCSS">
-							<option selected>LIGHT_MODERN</option>
-							<option>DARK_MODERN</option>
-							<option>HIGH_CONTRAST_MODERN</option>
-							<option>SYSTEM_MODERN</option>
+							<option value="LIGHT_MODERN" selected>Light</option>
+							<option value="DARK_MODERN">Dark</option>
+							<option value="HIGH_CONTRAST_MODERN">High contrast</option>
+							<option value="SYSTEM_MODERN">Follow system</option>
 						</select>
 					</span>
 				</div>
@@ -538,6 +538,7 @@
 
 		<section id="downloads_sec" class="preference_section">
 			<h2>Downloads and external tools</h2>
+			<p class="advanced_notice">Enable Advanced in the settings toolbar to configure download templates, file types and external tools.</p>
 			<fieldset>
 				<legend>Downloads</legend>
 			<div class="prow advanced">
