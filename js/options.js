@@ -1168,7 +1168,7 @@ var initSettingsSearch = function () {
         return String(value || "").replace(/\s+/g, " ").trim();
     };
     var normalize = function (value) {
-        return clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        return clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\badaptative\b/g, "adaptive");
     };
     var text = function (node) {
         if (!node) return "";
@@ -1186,6 +1186,9 @@ var initSettingsSearch = function () {
         if (!target || !label || entries.some(function (item) { return item.target === target; })) return;
         var category = text(menu.querySelector('a[href="#' + route + '"]'));
         var advanced = !!target.closest(".advanced") || route === "downloads";
+        var group = target.closest("fieldset");
+        var legend = group && group.querySelector("legend");
+        keywords += " " + (legend ? text(legend) : "");
         entries.push({route:route, target:target, label:label, category:category,
             advanced:advanced, key:normalize([label, category, keywords].join(" "))});
     };
@@ -1208,6 +1211,22 @@ var initSettingsSearch = function () {
             }).join(" ");
             add(route, row, label, keywords + " " + text(fieldset && fieldset.querySelector("legend")));
         });
+    });
+    // Explicit canonical aliases for common preferences, independent of the
+    // translated DOM and the generic row discovery path.
+    [["performance","hz_adaptiveHover","Adaptive Hover","adaptative hover responsiveness speed"],
+     ["media","hz_displayFit","Fit mode","image display fit contain cover fill"],
+     ["media","hz_imageSmoothing","Image smoothing","image display quality"],
+     ["media","hz_backdropColor","Backdrop color","image display background"],
+     ["media","hz_backdropOpacity","Backdrop opacity","image display background"],
+     ["media","hz_backdropEnabled","Dim page behind popup","image display backdrop"],
+     ["media","hz_popupRadius","Popup corner radius","image display radius"]].forEach(function (item) {
+        var field = $(item[1]);
+        if (!field) return;
+        var target = field.closest(".prow") || field;
+        var existing = entries.find(function (entry) { return entry.target === target; });
+        if (existing) existing.key += " " + normalize(item[2] + " " + item[3]);
+        else add(item[0], target, text(target.querySelector("label:not(.checkbox)")) || item[2], item[2] + " " + item[3]);
     });
     [["downloads","downloads_sec","External tools","send image hosts"],
      ["grants","grants","Website permissions and exclusions","grants allow block"],

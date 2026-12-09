@@ -63,6 +63,20 @@ try:
         driver.get(f"moz-extension://{extension_uuid}/options.html#settings")
         settings_wait=WebDriverWait(driver,25)
         settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && typeof cfg.hz.adaptiveHover === 'boolean'"))
+        # Exercise the actual global search UI, including the reported queries.
+        for query, label, target, route in (
+            ("adaptative hover", "Adaptive Hover", "hz_adaptiveHover", "performance"),
+            ("display", "Fit mode", "hz_displayFit", "media"),
+        ):
+            driver.execute_script("""const e=document.getElementById('search_input');
+                e.value=arguments[0]; e.dispatchEvent(new Event('input',{bubbles:true}));""",query)
+            result=settings_wait.until(lambda d: next((e for e in d.find_elements(By.CSS_SELECTOR,"#settings_search_list button") if label.lower() in e.text.lower() and e.is_displayed()),False))
+            result.click()
+            settings_wait.until(lambda d:d.execute_script("""const e=document.getElementById(arguments[0]);
+                return location.hash==='#'+arguments[1] && e.closest('.prow').classList.contains('settings_search_hit') && !!e.getClientRects().length;""",target,route))
+        report["checks"].append({"name":"global_settings_search_reported_queries","status":"passed"})
+        driver.get(f"moz-extension://{extension_uuid}/options.html#performance")
+        settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && typeof cfg.hz.adaptiveHover === 'boolean'"))
         assert not driver.find_element(By.ID,"hz_adaptiveHover").is_selected(), "Adaptive must default off"
         for enabled in (True,False):
             driver.execute_script("""const e=document.getElementById('hz_adaptiveHover');
