@@ -93,6 +93,7 @@ try:
         for query, label, target, route in (
             ("adaptative hover", "Adaptive Hover", "hz_adaptiveHover", "performance"),
             ("display", "Fit mode", "hz_displayFit", "media"),
+            ("Fast Resolver", "Fast Resolver", "fast_resolver_v2_enabled", "performance"),
         ):
             driver.execute_script("""const e=document.getElementById('search_input');
                 e.value=arguments[0]; e.dispatchEvent(new Event('input',{bubbles:true}));""",query)
@@ -103,6 +104,26 @@ try:
         report["checks"].append({"name":"global_settings_search_reported_queries","status":"passed"})
         driver.get(f"moz-extension://{extension_uuid}/options.html#performance")
         settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && typeof cfg.hz.adaptiveHover === 'boolean'"))
+        # Relocated controls must initialize from background state on direct navigation.
+        def performance_status(d):
+            return d.execute_script("""return Object.fromEntries(['fast_resolver_v2_status','sieve_overlay_status','optimization_dashboard_status'].map(id=>{
+                const e=document.getElementById(id);return [id,{section:e.closest('section').id,text:e.textContent.trim()}];
+            }));""")
+        def performance_ready(d):
+            states=performance_status(d)
+            return (all(v["section"]=="performance_sec" for v in states.values()) and
+                states["fast_resolver_v2_status"]["text"].startswith(("Fast resolver ON","Fast resolver OFF")) and
+                states["sieve_overlay_status"]["text"].startswith("Status:") and
+                states["optimization_dashboard_status"]["text"].startswith("REDDIT_post overlay:") and
+                "Runtime Sieve rules:" in states["optimization_dashboard_status"]["text"])
+        try:
+            settings_wait.until(performance_ready)
+        except Exception:
+            print("Performance status at failure:",json.dumps(performance_status(driver)),flush=True)
+            raise
+        assert driver.execute_script("""return document.getElementById('tls_resolveLRUMax').closest('section').id==='performance_sec' &&
+            document.getElementById('diag_v2_mode').closest('section').id==='info_sec';""")
+        report["checks"].append({"name":"performance_center_direct_navigation_status","status":"passed"})
         assert not driver.find_element(By.ID,"hz_adaptiveHover").is_selected(), "Adaptive must default off"
         for enabled in (True,False):
             driver.execute_script("""const e=document.getElementById('hz_adaptiveHover');
