@@ -2416,6 +2416,10 @@ function colorWithAlpha(value, alpha, fallback) {
                     el.style.backgroundImage[0] !== "u"
                 ) {
                     p = el.previousElementSibling;
+                    // Read overlay geometry at most once per property during
+                    // this synchronous sibling search; no cross-event cache.
+                    var overlayParent, overlayLeft, overlayTop,
+                        overlayWidth, overlayHeight;
                     [
                         p && p.previousElementSibling,
                         p,
@@ -2424,11 +2428,16 @@ function colorWithAlpha(value, alpha, fallback) {
                         if (
                             sib &&
                             sib.localName === "img" &&
-                            sib.offsetParent === el.offsetParent &&
-                            Math.abs(sib.offsetLeft - el.offsetLeft) <= 10 &&
-                            Math.abs(sib.offsetTop - el.offsetTop) <= 10 &&
-                            Math.abs(sib.clientWidth - el.clientWidth) <= 30 &&
-                            Math.abs(sib.clientHeight - el.clientHeight) <= 30
+                            sib.offsetParent === (overlayParent === void 0
+                                ? (overlayParent = el.offsetParent) : overlayParent) &&
+                            Math.abs(sib.offsetLeft - (overlayLeft === void 0
+                                ? (overlayLeft = el.offsetLeft) : overlayLeft)) <= 10 &&
+                            Math.abs(sib.offsetTop - (overlayTop === void 0
+                                ? (overlayTop = el.offsetTop) : overlayTop)) <= 10 &&
+                            Math.abs(sib.clientWidth - (overlayWidth === void 0
+                                ? (overlayWidth = el.clientWidth) : overlayWidth)) <= 30 &&
+                            Math.abs(sib.clientHeight - (overlayHeight === void 0
+                                ? (overlayHeight = el.clientHeight) : overlayHeight)) <= 30
                         ) {
                             el = sib;
                             return true;
@@ -4659,8 +4668,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 oImg = img;
             }
 
-            var w = img.clientWidth;
-            var h = img.clientHeight;
+            var w, h;
             var ow = oImg.naturalWidth;
             var oh = oImg.naturalHeight;
 
@@ -4683,6 +4691,10 @@ function colorWithAlpha(value, alpha, fallback) {
 
                 return false;
             }
+
+            // Rejected tiny images and overflow checks do not need client sizes.
+            w = img.clientWidth;
+            h = img.clientHeight;
 
             if (img === oImg) {
                 // Ignore downscaled images which size is half of the original
@@ -5675,19 +5687,13 @@ function colorWithAlpha(value, alpha, fallback) {
                     PVI.keytab();
                 }
             } else if (e.target === PVI.VID) {
-                if (
-                    (e.offsetY || e.layerY || 0) <
-                    Math.min(
-                        PVI.CNT.clientHeight - 40,
-                        (2 * PVI.CNT.clientHeight) / 3
-                    )
-                ) {
+                var clickY = e.offsetY || e.layerY || 0;
+                var videoHeight = PVI.CNT.clientHeight;
+                var controlsTop = videoHeight - 40;
+                var actionBoundary = (2 * videoHeight) / 3;
+                if (clickY < Math.min(controlsTop, actionBoundary)) {
                     PVI.reset(true);
-                } else if (
-                    (e.offsetY || e.layerY || 0) < PVI.CNT.clientHeight - 40 &&
-                    (e.offsetY || e.layerY || 0) >
-                        (2 * PVI.CNT.clientHeight) / 3
-                ) {
+                } else if (clickY < controlsTop && clickY > actionBoundary) {
                     if (PVI.VID.paused) {
                         PVI.VID.play();
                     } else {
