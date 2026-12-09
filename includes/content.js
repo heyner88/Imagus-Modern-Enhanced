@@ -6535,6 +6535,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (PVI.preloading) {
                 if (e === false) {
                     delete PVI.preloading;
+                    PVI.preloadHead = 0;
                     PVI.preloadSeen = null;
 
                     if (PVI.preloadObserver) {
@@ -6556,6 +6557,7 @@ function colorWithAlpha(value, alpha, fallback) {
             } else {
                 e = null;
                 PVI.preloading = [];
+                PVI.preloadHead = 0;
                 PVI.preloadSeen = win.WeakSet ? new win.WeakSet() : [];
 
                 if (win.MutationObserver && doc.body) {
@@ -6623,8 +6625,6 @@ function colorWithAlpha(value, alpha, fallback) {
                     performance.now() - preloadScanStarted;
             }
 
-            nodes = [].slice.call(nodes);
-
             var queue = PVI.preloading;
             var seen = PVI.preloadSeen;
             var useWeakSet = !!(seen && seen.add && seen.has && seen.delete);
@@ -6662,7 +6662,11 @@ function colorWithAlpha(value, alpha, fallback) {
 
                 PVI.resolve_delay = 200;
 
-                while ((node = PVI.preloading.shift())) {
+                // Consume in FIFO order without shifting the entire remaining array.
+                // Clear each consumed slot immediately so processed nodes are not retained.
+                while (PVI.preloadHead < PVI.preloading.length) {
+                    node = PVI.preloading[PVI.preloadHead];
+                    PVI.preloading[PVI.preloadHead++] = null;
                     if (PVI.preloadSeen) {
                         if (PVI.preloadSeen.delete) {
                             PVI.preloadSeen.delete(node);
@@ -6727,6 +6731,16 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
 
                 PVI.resolve_delay = 0;
+
+                // Compact occasionally rather than reindexing on every dequeue.
+                if (PVI.preloadHead === PVI.preloading.length) {
+                    PVI.preloading.length = 0;
+                    PVI.preloadHead = 0;
+                } else if (PVI.preloadHead >= 1024 &&
+                    PVI.preloadHead * 2 >= PVI.preloading.length) {
+                    PVI.preloading = PVI.preloading.slice(PVI.preloadHead);
+                    PVI.preloadHead = 0;
+                }
 
                 if (PVI.preloading.length) {
                     PVI.timers.preload = setTimeout(nodes, 300);
