@@ -1799,3 +1799,24 @@ body:not(.advanced) fieldset.advanced:has(.settings_search_hit) { display: block
     }
     body[data-theme$="_MODERN"] #settings_header .brand strong { font-size: 17px; }
 }
+
+/* Per-site profiles use the same surface and responsive settings layout. */
+body[data-theme$="_MODERN"] #nav_menu > a[href="#profiles"] {
+    --nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='9'/%3E%3Cpath d='M3 12h18'/%3E%3C/svg%3E");
+}
+#profiles_sec .site_profile_row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 8px;
+    border-bottom: 1px solid var(--border);
+}
+#profiles_sec .site_profile_row > div:first-child { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
+#profiles_sec .site_profile_row small { display: block; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+#profiles_sec .profile_actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#profiles_sec #site_profile_status { color: var(--text); overflow-wrap: anywhere; min-height: 1.5em; }
+#profiles_sec #site_profile_host { width: 100%; max-width: 320px; }
+#profiles_sec #site_profile_delay:disabled { opacity: .6; }
+#profiles_sec #site_profile_save { border-color: var(--accent-strong); }
