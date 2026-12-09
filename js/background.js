@@ -775,6 +775,50 @@ var cacheSieve = function (newSieve) {
 
 // Serialize preference read/modify/write operations in the background page.
 // Always release the queue on success or a reported failure.
+// Site profiles are local preferences, not executable Sieve rules. Match the
+// exact HTTP(S) document hostname (including iframe documents); no URL paths,
+// regexes, wildcard domains, or untrusted message-supplied hostnames.
+function normalizeSiteProfiles(value) {
+    if (!Array.isArray(value)) return [];
+    var profiles = [], seen = new Set();
+    value.slice(0, 200).forEach(function (record) {
+        if (!record || typeof record !== "object" || Array.isArray(record) ||
+            typeof record.host !== "string" || !record.overrides ||
+            typeof record.overrides !== "object" || Array.isArray(record.overrides)) return;
+        var host = record.host.trim().toLowerCase().replace(/\.$/, "");
+        if (!host || host.length > 253 || !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host) ||
+            host.split(".").some(function (part) {
+                return !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part);
+            }) || seen.has(host)) return;
+        // Only explicitly supported overrides are copied. Invalid values inherit.
+        var source = record.overrides, overrides = {};
+        if (Number.isInteger(source.delay) && source.delay >= 0 && source.delay <= 5000)
+            overrides.delay = source.delay;
+        if (typeof source.adaptiveHover === "boolean")
+            overrides.adaptiveHover = source.adaptiveHover;
+        if (Number.isInteger(source.preload) && source.preload >= 0 && source.preload <= 3)
+            overrides.preload = source.preload;
+        if (!Object.keys(overrides).length) return;
+        seen.add(host);
+        profiles.push({host:host, overrides:overrides});
+    });
+    return profiles;
+}
+
+function effectiveSiteHz(globalHz, senderUrl) {
+    var effective = Object.assign({}, globalHz);
+    // Never deliver the user's entire list of configured hosts to content scripts.
+    delete effective.siteProfiles;
+    if (!Array.isArray(globalHz.siteProfiles) || !globalHz.siteProfiles.length) return effective;
+    var url;
+    try { url = new URL(senderUrl); } catch (_) { return effective; }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return effective;
+    var host = url.hostname.toLowerCase().replace(/\.$/, "");
+    var match = globalHz.siteProfiles.find(function (profile) { return profile.host === host; });
+    if (match) Object.assign(effective, match.overrides);
+    return effective;
+}
+
 var updatePrefs = (function () {
     var queue = [];
     var busy = false;
@@ -884,6 +928,11 @@ var applyPrefs = function (sentPrefs, callback) {
                 itemsToStore[key] = newPrefs[key];
             }
         }
+
+        // Normal settings saves omit this field; the existing default merge
+        // inherits it from the current runtime. Validate every storage/import path.
+        newPrefs.hz.siteProfiles = normalizeSiteProfiles(newPrefs.hz.siteProfiles);
+        itemsToStore.hz = newPrefs.hz;
 
         // Publish preferences only after the storage callback succeeds.
         if (prefs_ && prefs_.sieve) newPrefs.sieve = prefs_.sieve;
@@ -1113,7 +1162,7 @@ var onMessage = function (ev, origin, postMessage) {
                 blockaccess = false,
                 // blocked_rules = {},
                 sitePrefs = {
-                    hz: prefs_.hz,
+                    hz: effectiveSiteHz(prefs_.hz, e.origin),
                     tls: Object.assign({}, prefs_.tls, { fastResolverEnabled: fastResolverEnabled }),
                     keys: prefs_.keys,
                     grants: prefs_.grants,
