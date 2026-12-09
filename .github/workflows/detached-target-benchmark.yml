@@ -1,13 +1,6 @@
 name: Detached target benchmark
 on:
-  pull_request:
-    paths:
-      - 'includes/**'
-      - 'defaults.jsn'
-      - 'sieve.jsn'
-      - 'manifest.json'
-      - 'ci/detached_target_benchmark.py'
-      - '.github/workflows/detached-target-benchmark.yml'
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
