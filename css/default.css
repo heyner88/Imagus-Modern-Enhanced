@@ -1710,3 +1710,91 @@ body .settings_search_hit {
 }
 body:not(.advanced) .advanced.settings_search_hit { display: block; }
 body:not(.advanced) #downloads_sec fieldset:has(.settings_search_hit) { display: block; }
+
+/* Final settings polish: shared theme tokens, predictable spacing and wrapping. */
+body[data-theme$="_MODERN"] {
+    --settings-section-gap: 16px;
+    --settings-card-padding: 16px;
+}
+body[data-theme$="_MODERN"][data-density="compact"] {
+    --settings-section-gap: 10px;
+    --settings-card-padding: 12px;
+}
+body[data-theme$="_MODERN"] :is(#settings_sec,.preference_section) > h2 {
+    margin: 8px 0 16px;
+    line-height: 1.25;
+}
+body[data-theme$="_MODERN"] :is(#settings_sec,.preference_section) > fieldset {
+    margin-block-end: var(--settings-section-gap);
+    padding: var(--settings-card-padding);
+}
+body[data-theme$="_MODERN"] :is(#settings_sec,.preference_section) legend {
+    font-weight: 700;
+}
+body[data-theme$="_MODERN"] section .field_hint {
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+body[data-theme$="_MODERN"] section > .field_hint {
+    margin: 0 0 var(--settings-section-gap);
+}
+body[data-theme$="_MODERN"] #info_sec details {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: var(--settings-card-padding);
+    margin-block: var(--settings-section-gap);
+    background: var(--surface-muted);
+    min-width: 0;
+}
+body[data-theme$="_MODERN"] #info_sec details > summary {
+    cursor: pointer;
+    color: var(--text);
+    font-weight: 700;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+body[data-theme$="_MODERN"] #info_sec details[open] > summary {
+    margin-block-end: 12px;
+}
+body[data-theme$="_MODERN"] #info_sec details fieldset {
+    min-inline-size: 0;
+    margin-block: 12px;
+    background: var(--surface);
+}
+body[data-theme$="_MODERN"] #info_sec :is(p,pre) {
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+body[data-theme$="_MODERN"] #info_sec pre[role="status"] {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-muted);
+    color: var(--text);
+}
+body[data-theme$="_MODERN"] #info_sec pre[role="status"]:empty { display: none; }
+body[data-theme$="_MODERN"] #info_sec .op_buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+body[data-theme$="_MODERN"] #info_sec .op_buttons > * {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+body[data-theme$="_MODERN"] #settings_search_list > button { min-height: 42px; }
+body[data-theme$="_MODERN"][data-density="compact"] #settings_search_list > button { min-height: 34px; padding-block: 6px; }
+body:not(.advanced) fieldset.advanced:has(.settings_search_hit) { display: block; }
+@media (max-width: 600px) {
+    body[data-theme$="_MODERN"] { --settings-card-padding: 10px; }
+    body[data-theme$="_MODERN"] #info_sec details .prow > label:not(.checkbox),
+    body[data-theme$="_MODERN"] #info_sec details .prow > span:not(.clean) {
+        float: none;
+        width: 100%;
+        max-width: 100%;
+        text-align: start;
+    }
+    body[data-theme$="_MODERN"] #settings_header .brand strong { font-size: 17px; }
+}
