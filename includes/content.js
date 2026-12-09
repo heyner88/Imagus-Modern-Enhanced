@@ -6592,17 +6592,35 @@ function colorWithAlpha(value, alpha, fallback) {
             var preloadScanStarted = PVI.perf.enabled ? performance.now() : 0;
 
             if (e && e.targets) {
+                // Mutation batches may contain both a parent and descendants.
+                // A previously scanned ancestor already covers its light-DOM
+                // descendants (including their discovered shadow roots).
+                // Only skip earlier coverage, preserving first-seen queue order.
+                var scannedTargets = new Set();
                 for (
                     var targetIndex = 0;
                     targetIndex < e.targets.length;
                     targetIndex++
                 ) {
                     var target = e.targets[targetIndex];
-                    if (!target || target.IMGS_ || target.nodeType !== 1) {
+                    if (!target || target.IMGS_ || target.nodeType !== 1 ||
+                        target.isConnected === false) {
+                        continue;
+                    }
+
+                    var covered = false;
+                    for (var ancestor = target; ancestor; ancestor = ancestor.parentNode) {
+                        if (scannedTargets.has(ancestor)) {
+                            covered = true;
+                            break;
+                        }
+                    }
+                    if (covered) {
                         continue;
                     }
 
                     PVI.collectMediaNodes(target, preloadSelector, nodes);
+                    scannedTargets.add(target);
                 }
             } else {
                 var target = (e && e.target) || doc.body;
