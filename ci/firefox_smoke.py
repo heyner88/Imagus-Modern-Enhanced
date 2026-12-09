@@ -69,7 +69,9 @@ try:
         coverage = driver.execute_script("""const fields=Array.from(document.querySelectorAll('input, select, textarea'));
             const eligible=fields.filter(e=>(e.id==='tls_advanced'||(e.closest('section')&&e.closest('section').id.endsWith('_sec')))&&(e.id||e.name)&&!e.readOnly&&e.type!=='hidden'&&
                 !e.closest('#sieve_container,#sieve_recovery_panel,#sieve_tips')&&
-                !['opera','firefox','chrome','safari','maxthon'].some(p=>document.body.classList.contains(p)&&e.closest('.'+p)));
+                !(()=>{for(let n=e;n&&n!==document.body;n=n.parentElement){
+                    if(['opera','firefox','chrome','safari','maxthon'].some(p=>document.body.classList.contains(p)&&n.classList.contains(p)))return true;
+                }return false;})());
             const input=document.getElementById('search_input'), missing=[];
             const counts={};
             for(const field of eligible){
