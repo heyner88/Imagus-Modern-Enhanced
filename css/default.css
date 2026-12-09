@@ -1445,3 +1445,95 @@ body[data-theme$="_MODERN"][data-density="compact"] { --control-height: 28px; }
     }
     body[data-theme$="_MODERN"] #nav_menu > a { flex: 1 1 28%; }
 }
+
+
+/* 0.13 workspace navigation. Keep the original form and hash routes intact. */
+body[data-theme$="_MODERN"] #nav_menu > a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    line-height: 1.4;
+}
+body[data-theme$="_MODERN"] #nav_menu > a::before {
+    content: "";
+    display: inline-block;
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    background-color: currentColor;
+    mask: var(--nav-icon) center / contain no-repeat;
+}
+body[data-theme$="_MODERN"] #nav_menu > a[href="#settings"] {
+    --nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M4 7h16M4 12h16M4 17h16'/%3E%3Ccircle cx='8' cy='7' r='2' fill='white'/%3E%3Ccircle cx='16' cy='12' r='2' fill='white'/%3E%3Ccircle cx='10' cy='17' r='2' fill='white'/%3E%3C/svg%3E");
+}
+body[data-theme$="_MODERN"] #nav_menu > a[href="#tools"] {
+    --nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='3'/%3E%3Cpath d='M7 9h.1M10 9h.1M14 9h.1M17 9h.1M7 12h.1M10 12h.1M14 12h.1M17 12h.1M8 15h8'/%3E%3C/svg%3E");
+}
+body[data-theme$="_MODERN"] #nav_menu > a[href="#sieve"] {
+    --nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M3 5h18l-7 8v5l-4 2v-7z'/%3E%3C/svg%3E");
+}
+body[data-theme$="_MODERN"] #nav_menu > a[href="#grants"] {
+    --nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM9 12l2 2 4-4'/%3E%3C/svg%3E");
+}
+body[data-theme$="_MODERN"] #nav_menu > a[href="#info"] {
+    --nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 7.5h.01'/%3E%3C/svg%3E");
+}
+@media (min-width: 1000px) {
+    body[data-theme$="_MODERN"] {
+        width: min(1420px, calc(100% - 32px));
+        --settings-sidebar-width: 208px;
+        --settings-sidebar-gap: 24px;
+    }
+    body[data-theme$="_MODERN"] #nav_menu {
+        position: sticky;
+        top: 16px;
+        float: inline-start;
+        width: var(--settings-sidebar-width);
+        margin: 18px 0 0;
+        padding: 8px;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 4px;
+    }
+    body[data-theme$="_MODERN"] #nav_menu > a {
+        flex: none;
+        min-height: 44px;
+        padding: 11px 13px;
+        justify-content: flex-start;
+        text-align: start;
+    }
+    body[data-theme$="_MODERN"] #nav_menu > a.active {
+        box-shadow: inset 3px 0 0 var(--accent);
+    }
+    body[data-theme$="_MODERN"] > form {
+        margin-block-start: 18px;
+        margin-inline-start: calc(var(--settings-sidebar-width) + var(--settings-sidebar-gap));
+        min-width: 0;
+        display: flow-root;
+    }
+    body[data-theme$="_MODERN"] #right_panel > aside {
+        padding: 12px;
+    }
+    body[data-theme$="_MODERN"] #right_panel .search {
+        flex-basis: 100%;
+    }
+    body[data-theme$="_MODERN"] #right_panel .op_buttons {
+        margin-inline-start: auto;
+    }
+    body[data-theme$="_MODERN"][data-density="compact"] #nav_menu > a {
+        min-height: 36px;
+        padding-block: 7px;
+    }
+    body[data-theme$="_MODERN"]:dir(rtl) #nav_menu > a.active {
+        box-shadow: inset -3px 0 0 var(--accent);
+    }
+}
+@media (max-width: 599px) {
+    body[data-theme$="_MODERN"] #nav_menu > a {
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px 5px;
+    }
+}
