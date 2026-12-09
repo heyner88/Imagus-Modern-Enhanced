@@ -64,7 +64,9 @@ class Handler(SimpleHTTPRequestHandler):
             pass
     def end_headers(self):
         # Repeat URL is an identity comparison, not a verified warm-cache test.
-        self.send_header("Cache-Control","no-store")
+        # Only explicitly cacheable replay fixtures allow browser caching.
+        cacheable=urlsplit(self.path).path in ("/fast.mp4","/tail.mp4") and "cache=public" in urlsplit(self.path).query.split("&")
+        self.send_header("Cache-Control","public, max-age=600" if cacheable else "no-store")
         super().end_headers()
 
 OBSERVE=r"""
@@ -204,10 +206,11 @@ try:
                 assert obs["hover"] is not None and not rows and not sample["visible"] and not sample["playing"],sample
         # Same-document replay: unlike previous repeat-URL trials, keep the actual
         # player and content-script document alive across both playback attempts.
-        for scenario in ("same_target","different_target_same_url","different_url"):
+        replay_cases=[(policy,scenario) for policy in ("no-store","public") for scenario in ("same_target","different_target_same_url","different_url")]
+        for cache_policy,scenario in replay_cases:
             for trial in range(5):
-                first_path=f"/fast.mp4?slow=1&replay={scenario}-{trial}-a"
-                second_path=first_path if scenario!="different_url" else f"/fast.mp4?slow=1&replay={scenario}-{trial}-b"
+                first_path=f"/fast.mp4?slow=1&cache={cache_policy}&replay={scenario}-{trial}-a"
+                second_path=first_path if scenario!="different_url" else f"/fast.mp4?slow=1&cache={cache_policy}&replay={scenario}-{trial}-b"
                 driver.get(base+"/index.html")
                 away=driver.find_element(By.ID,"away")
                 warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
@@ -236,7 +239,7 @@ try:
                     time.sleep(.65)
                     lifecycle=driver.execute_script("""return Array.from(document.querySelectorAll('video')).map(v=>({paused:v.paused,hasSource:!!v.getAttribute('src'),readyState:v.readyState,networkState:v.networkState,visible:v.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})}));""")
                     with lock: rows=[dict(r) for r in requests[before:] if r["path"]==path]
-                    sample={"scenario":scenario,"trial":trial,"phase":phase,
+                    sample={"cache_policy":cache_policy,"scenario":scenario,"trial":trial,"phase":phase,
                         "visible_ms":obs["visible"]-obs["hover"] if obs["visible"] is not None and obs["hover"] is not None else None,
                         "http_requests":len(rows),"bytes_sent":sum(r["bytes_sent"] for r in rows),
                         "position_at_observation":position,"errors":obs["errors"],
@@ -244,7 +247,11 @@ try:
                     report["replay_samples"].append(sample)
                     print("Video replay:",json.dumps(sample),flush=True)
                     assert sample["visible_ms"] is not None and not obs["errors"],sample
-                    # Hidden-player lifecycle is informational until its baseline is known.
+                    assert sample["hidden_playing"]==0,sample
+                    assert all(v["paused"] and not v["hasSource"] for v in lifecycle),sample
+                    # Cacheable replays may legitimately have zero HTTP requests.
+                    # First playback and a distinct URL must reach the server.
+                    if phase=="first" or scenario=="different_url": assert rows,sample
         report["status"]="passed"
         print("Video benchmark:",json.dumps(report["groups"]),flush=True)
 except Exception as e:
