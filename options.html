@@ -55,7 +55,12 @@
 					<button type="button" id="export" data-lng="PREF_EXPORT">⬇️ </button>
 				</div>
 				<div class="search">
-					<input type="text" id="search_input" placeholder="Search settings..." data-lng="SEARCH">
+					<input type="search" id="search_input" placeholder="Search settings..." data-lng="SEARCH" data-lngattr="placeholder" aria-label="Search settings" aria-expanded="false" aria-controls="settings_search_results" autocomplete="off">
+                    <button type="button" id="settings_search_clear" aria-label="Clear search" hidden>×</button>
+                    <div id="settings_search_results" hidden>
+                        <p id="settings_search_status" role="status" aria-live="polite"></p>
+                        <div id="settings_search_list"></div>
+                    </div>
 				</div>
 			</aside>
 		</div>
