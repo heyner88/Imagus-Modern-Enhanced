@@ -24,7 +24,7 @@ out.parent.mkdir(parents=True,exist_ok=True)
 adaptive=len(sys.argv)>3 and sys.argv[3]=="adaptive"
 with zipfile.ZipFile(sys.argv[1]) as package:
     dispatch_guard=b"function canReuseHoverResolve(" in package.read("includes/content.js")
-report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[],"replay_samples":[],"abandon_samples":[],"resolved_samples":[]}
+report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[],"replay_samples":[],"abandon_samples":[],"resolved_samples":[],"compatibility_samples":[]}
 requests=[]
 resolver_requests=[]
 lock=threading.Lock()
@@ -36,6 +36,9 @@ class Handler(SimpleHTTPRequestHandler):
         if parsed.path=="/ci-video-resolve":
             with lock: resolver_requests.append(self.path)
             time.sleep(.12)
+            if "fail=1" in parsed.query:
+                self.send_error(503,"Controlled resolver failure")
+                return
             body=(f"http://127.0.0.1:{self.server.server_port}/fast.mp4?"+parsed.query).encode()
             try:
                 self.send_response(200)
@@ -46,7 +49,7 @@ class Handler(SimpleHTTPRequestHandler):
             except (BrokenPipeError,ConnectionResetError):
                 pass
             return
-        if parsed.path not in ("/fast.mp4","/tail.mp4","/long.mp4"):
+        if parsed.path not in ("/fast.mp4","/tail.mp4","/long.mp4","/sound.mp4","/sound.webm"):
             return super().do_GET()
         data=(pathlib.Path(self.directory)/parsed.path[1:]).read_bytes()
         start,end=0,len(data)-1
@@ -66,7 +69,7 @@ class Handler(SimpleHTTPRequestHandler):
         if "slow=1" in parsed.query: time.sleep(.12)
         try:
             self.send_response(206 if header else 200)
-            self.send_header("Content-Type","video/mp4")
+            self.send_header("Content-Type","video/webm" if parsed.path.endswith(".webm") else "video/mp4")
             self.send_header("Accept-Ranges","bytes")
             self.send_header("Content-Length",str(len(body)))
             if header: self.send_header("Content-Range",f"bytes {start}-{end}/{len(data)}")
@@ -150,6 +153,9 @@ try:
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(root/"tail.mp4"),"-c","copy","-movflags","+faststart",str(root/"fast.mp4")],check=True)
         # Long fast-start fixture gives an active, throttled transfer after departure.
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=640x360:rate=30","-t","30","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-an","-movflags","+faststart",str(root/"long.mp4")],check=True)
+        # Native video with audio tracks, using the same picture in two containers.
+        subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(root/"fast.mp4"),"-f","lavfi","-i","sine=frequency=440:sample_rate=48000","-c:v","copy","-c:a","aac","-shortest","-movflags","+faststart",str(root/"sound.mp4")],check=True)
+        subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(root/"sound.mp4"),"-c:v","libvpx-vp9","-deadline","realtime","-cpu-used","6","-b:v","700k","-c:a","libopus",str(root/"sound.webm")],check=True)
         Image.new("RGB",(160,90),(60,100,140)).save(root/"thumb.jpg")
         Image.new("RGB",(1200,800),(60,100,140)).save(root/"warm.jpg")
         (root/"index.html").write_text('<!doctype html><body style="padding:60px"><a href="warm.jpg" id="warm"><img src="thumb.jpg"></a><a href="fast.mp4" id="target" style="margin-left:100px"><img src="thumb.jpg"></a><a href="fast.mp4" id="second" style="margin-left:100px"><img src="thumb.jpg"></a><div id="away" style="position:fixed;right:30px;bottom:30px;width:100px;height:100px">Away</div></body>')
@@ -392,6 +398,61 @@ try:
                     if dispatch_guard: assert nr==1 and nm==1,sample
                 else:
                     assert nr>=1 and nb>=1 and nm==0 and not sample["abandoned_visible"] and sample["visible_ms"] is not None,sample
+        # Compatibility qualification: audio-bearing MP4 and WebM, plus
+        # recovery to a fresh network-resolved video after a failed request.
+        for scenario in ("mp4_audio","webm_audio","resolver_failure_recovery"):
+            for trial in range(5):
+                media_path=("/sound.webm" if scenario=="webm_audio" else "/sound.mp4")+f"?compat={scenario}-{trial}"
+                resolver_path=f"/ci-video-resolve?case=compat-fail-{trial}&fail=1"
+                recover_path=f"/ci-video-resolve?case=compat-recover-{trial}"
+                if scenario=="resolver_failure_recovery": media_path=f"/fast.mp4?case=compat-recover-{trial}"
+                driver.get(base+"/index.html")
+                away=driver.find_element(By.ID,"away")
+                warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
+                target=driver.find_element(By.CSS_SELECTOR,"#target img")
+                second=driver.find_element(By.CSS_SELECTOR,"#second img")
+                driver.execute_script("arguments[0].parentNode.href=arguments[1];arguments[2].parentNode.href=arguments[3]",target,base+(resolver_path if scenario=="resolver_failure_recovery" else media_path),second,base+recover_path)
+                ActionChains(driver,duration=0).move_to_element(away).move_to_element(warm).perform()
+                wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
+                ActionChains(driver,duration=0).move_to_element(away).perform()
+                time.sleep(.5)
+                with lock: before=len(requests); rb=len(resolver_requests)
+                if scenario=="resolver_failure_recovery":
+                    ActionChains(driver,duration=0).move_to_element(target).perform()
+                    def failed_request_started(_):
+                        with lock: return resolver_path in resolver_requests[rb:]
+                    wait.until(failed_request_started)
+                    time.sleep(.65)
+                    assert not driver.execute_script("return Array.from(document.querySelectorAll('video')).some(v=>!v.paused&&v.readyState>=2)")
+                    ActionChains(driver,duration=0).move_to_element(away).perform()
+                    time.sleep(.5)
+                    target=second
+                driver.execute_script(OBSERVE,target,base+media_path)
+                ActionChains(driver,duration=0).move_to_element(target).perform()
+                wait.until(lambda d:d.execute_script("return window.ciVideo.visible!==null&&window.ciVideo.playing!==null"))
+                wait.until(lambda d:d.execute_script("return Array.from(document.querySelectorAll('video')).some(v=>v.currentSrc===arguments[0]&&v.currentTime>=.25&&!v.paused)",base+media_path))
+                player=driver.execute_script("""const v=Array.from(document.querySelectorAll('video')).find(v=>v.currentSrc===arguments[0]);
+                    return {volume:v.volume,muted:v.muted,width:v.videoWidth,height:v.videoHeight,hasAudio:typeof v.mozHasAudio==='boolean'?v.mozHasAudio:null};""",base+media_path)
+                obs=driver.execute_script("return window.ciVideo")
+                ActionChains(driver,duration=0).move_to_element(away).perform()
+                time.sleep(.65)
+                lifecycle=driver.execute_script("return Array.from(document.querySelectorAll('video')).map(v=>({paused:v.paused,source:v.getAttribute('src')}))")
+                with lock:
+                    failed=resolver_requests[rb:].count(resolver_path)
+                    recovered=resolver_requests[rb:].count(recover_path)
+                    media=sum(r["path"]==media_path for r in requests[before:])
+                sample={"scenario":scenario,"trial":trial,"visible_ms":obs["visible"]-obs["hover"],"errors":obs["errors"],"player":player,
+                    "failed_resolver_requests":failed,"recovery_resolver_requests":recovered,"media_requests":media,"after_hide":lifecycle}
+                report["compatibility_samples"].append(sample)
+                print("Video compatibility:",json.dumps(sample),flush=True)
+                assert not obs["errors"] and media>=1 and player["width"]==640 and player["height"]==360,sample
+                assert lifecycle and all(v["paused"] and not v["source"] for v in lifecycle),sample
+                if scenario=="resolver_failure_recovery":
+                    assert failed>=1 and recovered>=1,sample
+                    if dispatch_guard: assert failed==1 and recovered==1,sample
+                else:
+                    assert not player["muted"],sample
+                    if player["hasAudio"] is not None: assert player["hasAudio"],sample
         report["status"]="passed"
         print("Video benchmark:",json.dumps(report["groups"]),flush=True)
 except Exception as e:
