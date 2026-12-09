@@ -22,14 +22,28 @@ from selenium.webdriver.support.ui import WebDriverWait
 out=pathlib.Path(sys.argv[2])
 out.parent.mkdir(parents=True,exist_ok=True)
 adaptive=len(sys.argv)>3 and sys.argv[3]=="adaptive"
-report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[],"replay_samples":[],"abandon_samples":[]}
+report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[],"replay_samples":[],"abandon_samples":[],"resolved_samples":[]}
 requests=[]
+resolver_requests=[]
 lock=threading.Lock()
 driver=server=None
 
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed=urlsplit(self.path)
+        if parsed.path=="/ci-video-resolve":
+            with lock: resolver_requests.append(self.path)
+            time.sleep(.12)
+            body=(f"http://127.0.0.1:{self.server.server_port}/fast.mp4?"+parsed.query).encode()
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type","text/plain")
+                self.send_header("Content-Length",str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError,ConnectionResetError):
+                pass
+            return
         if parsed.path not in ("/fast.mp4","/tail.mp4","/long.mp4"):
             return super().do_GET()
         data=(pathlib.Path(self.directory)/parsed.path[1:]).read_bytes()
@@ -112,20 +126,23 @@ try:
     with tempfile.TemporaryDirectory() as tmp:
         root=pathlib.Path(tmp)
         xpi=root/"candidate.xpi"
-        if adaptive:
-            # Change only the initial preference in a temporary benchmark package.
-            # The real production path runs without diagnostic capture.
-            with zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile(xpi,"w") as dst:
-                for entry in src.infolist():
-                    data=src.read(entry.filename)
-                    if entry.filename=="defaults.jsn":
-                        prefs=json.loads(data)
+        # Add a deterministic resolver fixture to all temporary benchmark packages.
+        # Exercise the actual extension resolver and player, not a substitute.
+        with zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile(xpi,"w") as dst:
+            for entry in src.infolist():
+                data=src.read(entry.filename)
+                if entry.filename=="defaults.jsn":
+                    prefs=json.loads(data)
+                    prefs["tls"]["sieveAutoUpdate"]=False
+                    if adaptive:
                         assert prefs["hz"]["adaptiveHover"] is False
                         prefs["hz"]["adaptiveHover"]=True
-                        data=json.dumps(prefs).encode()
-                    dst.writestr(copy.copy(entry),data)
-        else:
-            xpi.write_bytes(pathlib.Path(sys.argv[1]).read_bytes())
+                    data=json.dumps(prefs).encode()
+                elif entry.filename=="sieve.jsn":
+                    rules=json.loads(data)
+                    rules={"CI_Video_Resolver":{"link":r"^127\.0\.0\.1:\d+/ci-video-resolve\?case=","res":":\nreturn $._;"},**rules}
+                    data=json.dumps(rules).encode()
+                dst.writestr(copy.copy(entry),data)
         # Same encoded stream, different MP4 metadata placement.
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=640x360:rate=30","-t","6","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-an",str(root/"tail.mp4")],check=True)
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(root/"tail.mp4"),"-c","copy","-movflags","+faststart",str(root/"fast.mp4")],check=True)
@@ -312,6 +329,66 @@ try:
                     assert all(v["paused"] and not v["src"] for v in lifecycle),sample
                 # Transport settlement and excess bytes are informational for now.
                 ActionChains(driver,duration=0).move_to_element(away).perform()
+        # Actual network resolution followed by native video playback.
+        # Distinct URLs isolate the first request from any browser cache.
+        for scenario in ("play","brief","switch"):
+            for trial in range(5):
+                query=f"case={scenario}-{trial}&slow=1"
+                resolver_path="/ci-video-resolve?"+query
+                media_path="/fast.mp4?"+query
+                other=f"/fast.mp4?resolved-switch={trial}"
+                driver.get(base+"/index.html")
+                away=driver.find_element(By.ID,"away")
+                warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
+                target=driver.find_element(By.CSS_SELECTOR,"#target img")
+                second=driver.find_element(By.CSS_SELECTOR,"#second img")
+                driver.execute_script("arguments[0].parentNode.href=arguments[1];arguments[2].parentNode.href=arguments[3]",target,base+resolver_path,second,base+other)
+                ActionChains(driver,duration=0).move_to_element(away).move_to_element(warm).perform()
+                wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
+                ActionChains(driver,duration=0).move_to_element(away).perform()
+                time.sleep(.5)
+                with lock: before=len(requests); rb=len(resolver_requests)
+                driver.execute_script(OBSERVE,target,base+media_path)
+                if scenario=="brief":
+                    ActionChains(driver,duration=0).move_to_element(target).pause(.1).move_to_element(away).perform()
+                    time.sleep(.65)
+                else:
+                    ActionChains(driver,duration=0).move_to_element(target).perform()
+                    if scenario=="switch":
+                        def resolution_started(_):
+                            with lock: return resolver_path in resolver_requests[rb:]
+                        wait.until(resolution_started)
+                        # Track abandoned and replacement observations separately.
+                        driver.execute_script("window.ciAbandoned=window.ciVideo")
+                        driver.execute_script(OBSERVE,second,base+other)
+                        ActionChains(driver,duration=0).move_to_element(second).perform()
+                        wait.until(lambda d:d.execute_script("return window.ciVideo.visible!==null&&window.ciVideo.playing!==null"))
+                        time.sleep(.5)
+                    else:
+                        wait.until(lambda d:d.execute_script("return window.ciVideo.visible!==null&&window.ciVideo.playing!==null"))
+                obs=driver.execute_script("return window.ciVideo")
+                abandoned=driver.execute_script("return window.ciAbandoned||null")
+                if scenario!="brief":
+                    expected=base+(other if scenario=="switch" else media_path)
+                    wait.until(lambda d:d.execute_script("return Array.from(document.querySelectorAll('video')).some(v=>v.currentSrc===arguments[0]&&v.currentTime>=.15&&!v.paused)",expected))
+                ActionChains(driver,duration=0).move_to_element(away).perform()
+                time.sleep(.65)
+                with lock:
+                    nr=resolver_requests[rb:].count(resolver_path)
+                    nm=sum(r["path"]==media_path for r in requests[before:])
+                    nb=sum(r["path"]==other for r in requests[before:])
+                sample={"scenario":scenario,"trial":trial,"resolver_requests":nr,"video_requests":nm,"replacement_requests":nb,
+                    "visible_ms":obs["visible"]-obs["hover"] if obs["visible"] is not None and obs["hover"] is not None else None,
+                    "abandoned_visible":bool(abandoned and abandoned["visible"] is not None),"errors":obs["errors"]}
+                report["resolved_samples"].append(sample)
+                print("Resolved video:",json.dumps(sample),flush=True)
+                assert obs["hover"] is not None and not obs["errors"],sample
+                if scenario=="brief":
+                    assert nr==nm==0 and sample["visible_ms"] is None and obs["playing"] is None,sample
+                elif scenario=="play":
+                    assert nr>=1 and nm>=1 and sample["visible_ms"] is not None,sample
+                else:
+                    assert nr>=1 and nb>=1 and nm==0 and not sample["abandoned_visible"] and sample["visible_ms"] is not None,sample
         report["status"]="passed"
         print("Video benchmark:",json.dumps(report["groups"]),flush=True)
 except Exception as e:
