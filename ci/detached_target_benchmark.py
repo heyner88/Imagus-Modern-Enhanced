@@ -14,6 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image
 from selenium import webdriver
+from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -94,7 +95,7 @@ try:
         options = webdriver.FirefoxOptions()
         options.add_argument("-headless")
         options.set_preference("media.autoplay.default",0)
-        driver = webdriver.Firefox(options=options)
+        driver = webdriver.Firefox(options=options, service=Service(service_args=['--allow-system-access']))
         driver.set_window_size(1280,900)
         report["firefox_version"] = driver.capabilities.get("browserVersion")
         if "control" not in sys.argv[3:]:
@@ -137,19 +138,23 @@ try:
                 return document.documentElement.dataset.ciCounts;
             """))
         def minimize_memory():
-            original=driver.current_window_handle
-            driver.switch_to.new_window('tab')
+            # Privileged automation is limited to the disposable CI browser.
+            # Keep the test tab alive and invoke the memory reporter directly.
+            driver.set_context("chrome")
             try:
-                driver.get('about:memory')
-                button=WebDriverWait(driver,15).until(
-                    lambda d:d.find_element(By.XPATH,"//button[normalize-space()='Minimize memory usage']"))
-                button.click()
-                WebDriverWait(driver,30).until(lambda d:button.is_enabled())
-                time.sleep(3)
+                driver.set_script_timeout(45)
+                result=driver.execute_async_script("""
+                    const done=arguments[arguments.length-1];
+                    try {
+                        const manager=Components.classes["@mozilla.org/memory-reporter-manager;1"]
+                            .getService(Components.interfaces.nsIMemoryReporterManager);
+                        manager.minimizeMemoryUsage(()=>done({ok:true}));
+                    } catch(e) { done({ok:false,error:String(e)}); }
+                """)
+                assert result["ok"],result
             finally:
-                driver.close()
-                driver.switch_to.window(original)
-
+                driver.set_context("content")
+            time.sleep(3)
         def move(element):
             ActionChains(driver,duration=0).move_to_element(element).perform()
         def preview(kind, index):
