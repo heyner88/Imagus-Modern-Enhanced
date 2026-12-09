@@ -1201,7 +1201,7 @@ var initSettingsSearch = function () {
             var fields = Array.from(row.querySelectorAll("input[name],select[name],textarea[name]"));
             if (!fields.length) return;
             var labels = Array.from(row.querySelectorAll("label:not(.checkbox)")).map(text).filter(Boolean);
-            var label = labels.join(" / ") || text(row) || text(row.closest("fieldset") && row.closest("fieldset").querySelector("legend"));
+            var label = labels.join(" / ") || (fields.some(function (field) { return field.name === "hz_deactivate"; }) ? text(row.closest("fieldset").querySelector("legend")) : text(row)) || text(row.closest("fieldset") && row.closest("fieldset").querySelector("legend"));
             var fieldset = row.closest("fieldset");
             var keywords = fields.map(function (field) {
                 return (field.name || "").replace(/^(hz|tls|keys)_/, "").replace(/([a-z])([A-Z])/g, "$1 $2") + " " + (field.title || "");
@@ -1302,10 +1302,12 @@ var initSettingsSearch = function () {
         if (event.key === "Escape") {
             event.preventDefault(); input.value = ""; close(); input.focus(); return;
         }
-        if (panel.hidden) return;
         if (event.key === "Enter" && event.target === input) {
-            event.preventDefault(); choose(matches[0]); return;
+            event.preventDefault();
+            if (!panel.hidden) choose(matches[0]);
+            return;
         }
+        if (panel.hidden) return;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             if (!buttons.length) return;
