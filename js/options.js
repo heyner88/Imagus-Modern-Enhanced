@@ -1158,6 +1158,166 @@ var prefs = function (data, options, ev) {
     );
 };
 
+// Index static settings only: never inspect saved values, rule contents or diagnostics.
+var initSettingsSearch = function () {
+    var input = $("search_input"), panel = $("settings_search_results"),
+        list = $("settings_search_list"), status = $("settings_search_status"),
+        clear = $("settings_search_clear"), menu = $("nav_menu"),
+        pending = null, revealed = null, entries = [], matches = [];
+    var clean = function (value) {
+        return String(value || "").replace(/\s+/g, " ").trim();
+    };
+    var normalize = function (value) {
+        return clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    };
+    var text = function (node) {
+        if (!node) return "";
+        var copy = node.cloneNode(true);
+        copy.querySelectorAll("input,select,textarea,button,.checkbox,.tip").forEach(function (el) { el.remove(); });
+        if (copy.dataset.lng && !copy.dataset.lngattr) {
+            return clean(new DOMParser().parseFromString(_(copy.dataset.lng) || "", "text/html").body.textContent);
+        }
+        copy.querySelectorAll("[data-lng]:not([data-lngattr])").forEach(function (el) {
+            el.textContent = new DOMParser().parseFromString(_(el.dataset.lng) || "", "text/html").body.textContent;
+        });
+        return clean(copy.textContent);
+    };
+    var add = function (route, target, label, keywords) {
+        if (!target || !label || entries.some(function (item) { return item.target === target; })) return;
+        var category = text(menu.querySelector('a[href="#' + route + '"]'));
+        var advanced = !!target.closest(".advanced") || route === "downloads";
+        entries.push({route:route, target:target, label:label, category:category,
+            advanced:advanced, key:normalize([label, category, keywords].join(" "))});
+    };
+    var platformHidden = function (node) {
+        return ["opera","firefox","chrome","safari","maxthon"].some(function (name) {
+            return document.body.classList.contains(name) && node.closest("." + name);
+        });
+    };
+    ["settings","appearance","performance","media","downloads","tools","sieve"].forEach(function (route) {
+        var section = $(route + "_sec");
+        section.querySelectorAll(".prow, .sub_shortcuts > li:not(.shortcuts), .shortcuts > label, :scope > li").forEach(function (row) {
+            if (platformHidden(row) || row.closest("#sieve_container, #sieve_recovery_panel")) return;
+            var fields = Array.from(row.querySelectorAll("input[name],select[name],textarea[name]"));
+            if (!fields.length) return;
+            var labels = Array.from(row.querySelectorAll("label:not(.checkbox)")).map(text).filter(Boolean);
+            var label = labels.join(" / ") || text(row) || text(row.closest("fieldset") && row.closest("fieldset").querySelector("legend"));
+            var fieldset = row.closest("fieldset");
+            var keywords = fields.map(function (field) {
+                return (field.name || "").replace(/^(hz|tls|keys)_/, "").replace(/([a-z])([A-Z])/g, "$1 $2") + " " + (field.title || "");
+            }).join(" ");
+            add(route, row, label, keywords + " " + text(fieldset && fieldset.querySelector("legend")));
+        });
+    });
+    [["downloads","downloads_sec","External tools","send image hosts"],
+     ["grants","grants","Website permissions and exclusions","grants allow block"],
+     ["sieve","sieve_recovery_panel","Sieve Recovery","backup restore rules"],
+     ["sieve","sieve_search","Search Sieve rules","filter rule names"],
+     ["info","fast_resolver_v2_enabled","Fast Resolver","50 ms resolver scheduling"],
+     ["info","sieve_overlay_enabled","Local Sieve optimization layer","Reddit optimization"],
+     ["info","optimization_dashboard_refresh","Optimization dashboard","performance status"],
+     ["info","diag_v2_mode","Developer diagnostics","video preview timing capture"],
+     ["info","diag_debug_mode","Advanced diagnostics","debug self check"],
+     ["info","rule_test_url","Rule tester","test URL match"]].forEach(function (item) {
+        var target = item[1] === "downloads_sec" ? document.querySelector('[name="tls_sendToHosts"]') : $(item[1]);
+        add(item[0], target, item[2], item[3]);
+    });
+    function removeReveal() {
+        if (!revealed) return;
+        revealed.classList.remove("settings_search_hit");
+        if (revealed.dataset.searchFocus === "1") {
+            revealed.removeAttribute("tabindex");
+            delete revealed.dataset.searchFocus;
+        }
+        revealed = null;
+    }
+    function close() {
+        panel.hidden = true;
+        input.setAttribute("aria-expanded", "false");
+        clear.hidden = !input.value;
+    }
+    function showTarget(item) {
+        if (!item || !item.target.isConnected) return;
+        removeReveal();
+        var target = item.target;
+        // Reveal the matching advanced setting temporarily, not its stored preference.
+        var hit = target.closest(".prow, li, label") || target;
+        if (target.id === "sieve_recovery_panel") hit = target;
+        for (var detail = target.closest("details"); detail; detail = detail.parentElement.closest("details")) detail.open = true;
+        hit.classList.add("settings_search_hit");
+        revealed = hit;
+        if (!hit.hasAttribute("tabindex")) {
+            hit.tabIndex = -1;
+            hit.dataset.searchFocus = "1";
+        }
+        hit.focus({preventScroll:true});
+        hit.scrollIntoView({block:"center", inline:"nearest"});
+    }
+    function choose(item) {
+        if (!item) return;
+        input.value = "";
+        close();
+        if (menu.active && menu.active.hash === "#" + item.route) showTarget(item);
+        else {
+            pending = item;
+            location.hash = item.route;
+        }
+    }
+    // Registered after the existing hash handler; that handler owns section loading.
+    window.addEventListener("hashchange", function () {
+        removeReveal();
+        if (pending && menu.active && menu.active.hash === "#" + pending.route) showTarget(pending);
+        pending = null;
+        close();
+    });
+    function render() {
+        var query = normalize(input.value), words = query.split(" ").filter(Boolean);
+        clear.hidden = !input.value;
+        list.replaceChildren();
+        matches = [];
+        if (!words.length) { close(); return; }
+        matches = entries.filter(function (item) {
+            return words.every(function (word) { return item.key.includes(word); });
+        }).sort(function (a,b) {
+            return Number(normalize(b.label).includes(query)) - Number(normalize(a.label).includes(query));
+        });
+        status.textContent = matches.length ? matches.length + " matching settings" + (matches.length > 12 ? " (showing first 12)" : "") : "No matching settings";
+        matches.slice(0,12).forEach(function (item) {
+            var button = document.createElement("button"), title = document.createElement("span"), category = document.createElement("small");
+            button.type = "button";
+            title.textContent = item.label;
+            category.textContent = item.category + (item.advanced ? " · Advanced" : "");
+            button.append(title, category);
+            button.addEventListener("click", function () { choose(item); });
+            list.append(button);
+        });
+        panel.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+    }
+    input.addEventListener("input", render);
+    input.addEventListener("focus", function () { if (input.value) render(); });
+    clear.addEventListener("click", function () { input.value = ""; close(); input.focus(); });
+    input.parentElement.addEventListener("keydown", function (event) {
+        var buttons = Array.from(list.querySelectorAll("button")), index = buttons.indexOf(document.activeElement);
+        if (event.key === "Escape") {
+            event.preventDefault(); input.value = ""; close(); input.focus(); return;
+        }
+        if (panel.hidden) return;
+        if (event.key === "Enter" && event.target === input) {
+            event.preventDefault(); choose(matches[0]); return;
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (!buttons.length) return;
+            var next = event.key === "ArrowDown" ? Math.min(index + 1, buttons.length - 1) : index - 1;
+            if (next < 0) input.focus(); else buttons[next].focus();
+        }
+    });
+    document.addEventListener("pointerdown", function (event) {
+        if (!input.parentElement.contains(event.target)) close();
+    });
+};
+
 window.onhashchange = function () {
     var section,
         args = [],
@@ -1648,16 +1808,7 @@ window.addEventListener(
 
             advanced_prefs.onchange();
 
-            // Search functionality
-            var searchInput = $("search_input");
-            searchInput.oninput = function() {
-                var query = this.value.toLowerCase();
-                var rows = document.querySelectorAll('.prow');
-                rows.forEach(function(row) {
-                    var text = row.textContent.toLowerCase();
-                    row.style.display = text.includes(query) ? '' : 'none';
-                });
-            };
+            initSettingsSearch();
 
             document.body.style.display = "block";
         });
