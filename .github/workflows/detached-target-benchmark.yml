@@ -1,0 +1,66 @@
+name: Detached target benchmark
+on:
+  pull_request:
+    paths:
+      - 'includes/**'
+      - 'defaults.jsn'
+      - 'sieve.jsn'
+      - 'manifest.json'
+      - 'ci/detached_target_benchmark.py'
+      - '.github/workflows/detached-target-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  retention:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [control, stable, off, adaptive]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: browser-actions/setup-firefox@v1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install selenium==4.29.0 Pillow==11.1.0
+      - name: Benchmark detached targets
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          mkdir -p dist reports
+          ref=HEAD
+          if [ "$MODE" = stable ]; then ref=d89451c1c978624f96baa6554f4af19183b18467; fi
+          git archive --format=zip --output=dist/test.zip "$ref" -- . ':!.github' ':!ci'
+          python ci/detached_target_benchmark.py dist/test.zip "reports/detached-$MODE.json" "$MODE"
+      - name: Summarize observations
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          mode=os.environ['MODE']
+          r=json.loads(Path(f'reports/detached-{mode}.json').read_text())
+          assert r['status']=='passed' and len(r['samples'])==120
+          assert [c['index'] for c in r['checkpoints']]==[0,30,60,90,120]
+          lines=[f'## Detached targets: {mode}', '', '| Operations | Target wrappers before | Target wrappers after | Unhovered controls after |', '|---:|---:|---:|---:|']
+          for c in r['checkpoints']:
+              a,b=c['before_minimize'],c['after_minimize']
+              lines.append(f"| {c['index']} | {a['hovered']['alive']}/{a['hovered']['total']} | {b['hovered']['alive']}/{b['hovered']['total']} | {b['control']['alive']}/{b['control']['total']} |")
+          lines+=['','Page-realm WeakRefs observe JavaScript wrapper reachability, not native DOM allocation or complete heap retention. Firefox memory minimization is a collection stimulus, not proof of exhaustive collection. Control mode does not install Imagus or verify previews. Counts are informational.']
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('\n'.join(lines))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: detached-target-${{ matrix.mode }}
+          path: reports/
+          if-no-files-found: warn
