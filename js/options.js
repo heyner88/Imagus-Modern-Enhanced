@@ -1178,6 +1178,126 @@ var prefs = function (data, options, ev) {
 };
 
 // Index static settings only: never inspect saved values, rule contents or diagnostics.
+var initSiteProfiles = function () {
+    var page = $("profiles_sec");
+    if (page.profileReady) return;
+    page.profileReady = true;
+    var list = $("site_profiles_list"), host = $("site_profile_host"),
+        mode = $("site_profile_delay_mode"), delay = $("site_profile_delay"),
+        adaptive = $("site_profile_adaptive"), preload = $("site_profile_preload"),
+        status = $("site_profile_status"), profiles = [], editing = null, busy = false, loaded = false;
+    var preloadLabels = ["Disabled", "Minimal", "On mouseover", "On page load"];
+    function message(text) { status.textContent = text; }
+    function lock(value) {
+        busy = value;
+        page.querySelectorAll("button").forEach(function (button) { button.disabled = value; });
+        $("site_profile_save").disabled = value || !loaded;
+    }
+    function syncDelay() { delay.disabled = mode.value !== "override"; }
+    function edit(record) {
+        editing = record ? record.host : null;
+        var o = record ? record.overrides : {};
+        host.value = editing || "";
+        mode.value = o.delay === undefined ? "inherit" : "override";
+        delay.value = o.delay === undefined ? cfg.hz.delay : o.delay;
+        adaptive.value = o.adaptiveHover === undefined ? "inherit" : o.adaptiveHover ? "on" : "off";
+        preload.value = o.preload === undefined ? "inherit" : String(o.preload);
+        syncDelay();
+    }
+    function render() {
+        list.replaceChildren();
+        if (!profiles.length) {
+            var empty = document.createElement("p");
+            empty.className = "field_hint";
+            empty.textContent = "No site profiles yet. All websites inherit global preferences.";
+            list.append(empty);
+        }
+        profiles.forEach(function (record) {
+            var row = document.createElement("div"), info = document.createElement("div"),
+                title = document.createElement("strong"), summary = document.createElement("small"),
+                actions = document.createElement("div"), editButton = document.createElement("button"),
+                remove = document.createElement("button"), o = record.overrides;
+            row.className = "site_profile_row";
+            title.textContent = record.host;
+            summary.textContent = [
+                "Delay: " + (o.delay === undefined ? "Inherited" : o.delay + " ms"),
+                "Adaptive Hover: " + (o.adaptiveHover === undefined ? "Inherited" : o.adaptiveHover ? "On" : "Off"),
+                "Preloading: " + (o.preload === undefined ? "Inherited" : preloadLabels[o.preload])
+            ].join(" · ");
+            info.append(title, summary);
+            actions.className = "profile_actions";
+            editButton.type = remove.type = "button";
+            editButton.textContent = "Edit"; remove.textContent = "Delete";
+            editButton.setAttribute("aria-label", "Edit " + record.host);
+            remove.setAttribute("aria-label", "Delete " + record.host);
+            editButton.onclick = function () { edit(record); message("Editing " + record.host); host.focus(); };
+            remove.onclick = function () {
+                if (!busy && confirm("Delete the profile for " + record.host + "?")) {
+                    persist(profiles.filter(function (p) { return p.host !== record.host; }));
+                }
+            };
+            actions.append(editButton, remove); row.append(info, actions); list.append(row);
+        });
+    }
+    function persist(next) {
+        if (busy || !loaded) return;
+        lock(true); message("Saving profiles…");
+        sendBackgroundMessage({cmd:"site_profiles_save",previous:profiles,profiles:next}, function (result,error) {
+            if (error || !result || !result.ok) {
+                lock(false); message(error || (result && result.error) || "Unable to save profiles."); return;
+            }
+            profiles = result.profiles; cfg.hz.siteProfiles = profiles;
+            render(); edit(null); lock(false); message("Profiles saved. Reload affected website tabs.");
+        });
+    }
+    function reload() {
+        if (busy) return;
+        lock(true); message("Loading profiles…");
+        sendBackgroundMessage({cmd:"site_profiles_get"}, function (result,error) {
+            if (error || !result || !result.ok) {
+                lock(false); message(error || (result && result.error) || "Unable to load profiles."); return;
+            }
+            profiles = result.profiles; cfg.hz.siteProfiles = profiles; loaded = true;
+            render(); edit(null); lock(false); message(profiles.length + " saved profiles");
+        });
+    }
+    mode.addEventListener("change", syncDelay);
+    $("site_profile_new").onclick = function () { edit(null); message("New profile"); host.focus(); };
+    $("site_profile_cancel").onclick = function () { edit(null); message("Edit cancelled."); };
+    $("site_profile_reload").onclick = reload;
+    $("site_profile_save").onclick = function () {
+        var name = host.value.trim().toLowerCase().replace(/\.$/, ""), o = {};
+        if (!name || name.length > 253 || name.split(".").some(function (part) {
+            return !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part);
+        })) { message("Enter an exact hostname, without a URL, port or wildcard."); return; }
+        if (profiles.some(function (p) { return p.host === name && p.host !== editing; })) {
+            message("A profile already exists for this hostname. Edit it instead."); return;
+        }
+        if (mode.value === "override") {
+            if (!delay.value || !delay.checkValidity() || !Number.isInteger(Number(delay.value))) {
+                message("Enter a whole-number delay from 0 to 5000 ms."); return;
+            }
+            o.delay = Number(delay.value);
+        }
+        if (adaptive.value !== "inherit") o.adaptiveHover = adaptive.value === "on";
+        if (preload.value !== "inherit") o.preload = Number(preload.value);
+        if (!Object.keys(o).length) { message("Choose at least one override, or delete the profile to inherit everything."); return; }
+        var next = profiles.filter(function (p) { return p.host !== editing; });
+        if (next.length >= 200) { message("The maximum is 200 site profiles."); return; }
+        next.push({host:name,overrides:o});
+        persist(next);
+    };
+    // Prevent Enter in the standalone editor from submitting global settings.
+    page.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && event.target.matches("input,select")) {
+            event.preventDefault();
+        }
+    });
+    $("site_profile_global").textContent = "Saved global values at page load: " + cfg.hz.delay + " ms · Adaptive Hover " +
+        (cfg.hz.adaptiveHover ? "on" : "off") + " · Preloading " + preloadLabels[cfg.hz.preload];
+    reload();
+};
+
 var initSettingsSearch = function () {
     var input = $("search_input"), panel = $("settings_search_results"),
         list = $("settings_search_list"), status = $("settings_search_status"),
@@ -1273,7 +1393,9 @@ var initSettingsSearch = function () {
         if (existing) existing.key += " " + normalize(item[2] + " " + item[3]);
         else add(item[0], target, item[2], item[2] + " " + item[3]);
     });
-    [["downloads","downloads_sec","External tools","send image hosts"],
+    [["profiles","site_profile_new","New site profile","website domain hostname custom override per site"],
+     ["profiles","site_profile_reload","Reload site profiles","refresh saved website profiles"],
+     ["downloads","downloads_sec","External tools","send image hosts"],
      ["grants","grants","Website permissions and exclusions","grants allow block"],
      ["sieve","sieve_recovery_panel","Sieve Recovery","backup restore rules"],
      ["sieve","sieve_search","Search Sieve rules","filter rule names"],
@@ -1520,6 +1642,7 @@ window.onhashchange = function () {
     }
 
     if (hash === "sieve") initSieveRecovery();
+    if (hash === "profiles") initSiteProfiles();
 
     if (hash === "info") {
         initExperimentalOptimizations();
