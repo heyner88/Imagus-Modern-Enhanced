@@ -15,6 +15,7 @@ const PVI={DIV:el(),LDR:el(),VID:el(),IMG:el(),CTL:el(),anim:{},state:4,
  pinDragMove:()=>{},timers:{}};
 PVI.VID.load=()=>loads++;
 const win={removeEventListener(type,fn){listeners.delete(fn)}};
+PVI._throttled_m_move.cancel=noop;
 const cfg={hz:{LDRanimate:false}};
 const clear=id=>active.delete(id);
 vm.runInNewContext('Object.assign(PVI,{'+src.slice(start,end)+'});',
@@ -39,5 +40,30 @@ for(let i=0;i<2000;i++){
  PVI.reset(false,false);assert.equal(active.size,0);assert.equal(Object.keys(PVI.timers).length,0);}
 }
 assert.equal(active.size,0);assert.equal(listeners.size,0);
+// Exercise the real throttle with deterministic time and delayed timer delivery.
+const throttleStart=src.indexOf('function throttle(fn, wait) {');
+const throttleEnd=src.indexOf('\n// Share only',throttleStart);
+assert(throttleStart>=0&&throttleEnd>throttleStart);
+let now=100, sequence=0;
+const pending=new Map(), delivered=[];
+const throttleContext=vm.createContext({Date:{now:()=>now},
+ setTimeout(fn){const id=++sequence;pending.set(id,fn);return id},
+ clearTimeout(id){pending.delete(id)}});
+vm.runInContext(src.slice(throttleStart,throttleEnd),throttleContext);
+const move=throttleContext.throttle(v=>delivered.push(v),16);
+move('first'); now=105;move('obsolete');
+assert.equal(pending.size,1);
+now=120;move('latest');
+assert.equal(pending.size,0);
+assert.deepEqual(delivered,['first','latest']);
+now=125;move('cancelled');assert.equal(pending.size,1);
+move.cancel();assert.equal(pending.size,0);
+move('new-hover');assert.deepEqual(delivered,['first','latest','new-hover']);
+now=130;move('trailing-old');now=135;move('trailing-new');
+assert.equal(pending.size,1);
+now=141;const [id,fn]=pending.entries().next().value;pending.delete(id);fn();
+assert.deepEqual(delivered,['first','latest','new-hover','trailing-new']);
+move.cancel();assert.equal(pending.size,0);
+console.log('Hover throttle latest-event delivery and cancellation passed');
 const report={status:'passed',cycles:2000,preservedResolverCases:preserved,remainingModeledTimers:active.size,remainingModeledListeners:listeners.size,videoLoadCalls:loads};
 fs.mkdirSync('reports',{recursive:true});fs.writeFileSync('reports/reset-lifecycle.json',JSON.stringify(report,null,2));console.log(report);
