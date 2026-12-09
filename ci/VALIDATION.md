@@ -1,0 +1,5 @@
+# Validation policy
+
+Every pull request continues to run Firefox validation, cache policy (including preload regression), and reset lifecycle regression. Seven expensive performance workflows remain individually available via Actions > Run workflow. Select the branch you want to qualify. Full performance qualification runs all seven against the selected ref; before release also verify the three ordinary checks passed on the same source revision. For a performance-sensitive change, run the relevant suites before merging. Do not interpret an absent benchmark as a pass. If branch protection requires a benchmark that no longer runs automatically, review required checks explicitly; do not bypass them silently.
+
+All runners remain GitHub-hosted. No privileged pull_request_target event or self-hosted runner is introduced. Existing tests, assertions, baseline revisions and reports remain unchanged. The full workflow becomes available for manual dispatch after it is merged into the default branch.
