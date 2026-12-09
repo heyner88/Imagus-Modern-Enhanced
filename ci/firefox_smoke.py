@@ -93,6 +93,7 @@ try:
         for query, label, target, route in (
             ("adaptative hover", "Adaptive Hover", "hz_adaptiveHover", "performance"),
             ("display", "Fit mode", "hz_displayFit", "media"),
+            ("Fast Resolver", "Fast Resolver", "fast_resolver_v2_enabled", "performance"),
         ):
             driver.execute_script("""const e=document.getElementById('search_input');
                 e.value=arguments[0]; e.dispatchEvent(new Event('input',{bubbles:true}));""",query)
@@ -103,6 +104,13 @@ try:
         report["checks"].append({"name":"global_settings_search_reported_queries","status":"passed"})
         driver.get(f"moz-extension://{extension_uuid}/options.html#performance")
         settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && typeof cfg.hz.adaptiveHover === 'boolean'"))
+        # Relocated controls must initialize from background state on direct navigation.
+        settings_wait.until(lambda d:d.execute_script("""return ['fast_resolver_v2_status','sieve_overlay_status','optimization_dashboard_status'].every(id=>{
+            const e=document.getElementById(id);return e.closest('section').id==='performance_sec' && e.textContent.trim() && !e.textContent.includes('unavailable') && !e.textContent.includes('Reading effective');
+        });"""))
+        assert driver.execute_script("""return document.getElementById('tls_resolveLRUMax').closest('section').id==='performance_sec' &&
+            document.getElementById('diag_v2_mode').closest('section').id==='info_sec';""")
+        report["checks"].append({"name":"performance_center_direct_navigation_status","status":"passed"})
         assert not driver.find_element(By.ID,"hz_adaptiveHover").is_selected(), "Adaptive must default off"
         for enabled in (True,False):
             driver.execute_script("""const e=document.getElementById('hz_adaptiveHover');
