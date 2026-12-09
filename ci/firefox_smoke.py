@@ -171,6 +171,44 @@ try:
             settings_wait.until(lambda d:d.execute_script("""const link=document.getElementById('theme_stylesheet');
                 return link.sheet && link.sheet.href.endsWith('/'+arguments[0]+'.css');""",original_theme))
         report["checks"].append({"name":"consistent_settings_card_surfaces","status":"passed","themes":theme_surfaces})
+        # Validate visible row geometry, not just the presence of a CSS rule.
+        # Include the reported numeric control, select, checkbox and profile fields.
+        geometry_cases = {"performance":["hz_delay","hz_preload","hz_adaptiveHover"],
+            "appearance":["hz_settingsCSS","hz_LDRsize","hz_LDRpreset"],
+            "media":["hz_mediaVolume","hz_displayFit","hz_imageSmoothing"],
+            "profiles":["site_profile_host","site_profile_adaptive"]}
+        original_density=driver.execute_script("return document.body.dataset.density")
+        original_size=driver.get_window_size()
+        measured=0
+        try:
+            for width in (1280,560):
+                driver.set_window_size(width,900)
+                for density in ("comfortable","compact"):
+                    driver.execute_script("document.body.dataset.density=arguments[0]",density)
+                    for route, ids in geometry_cases.items():
+                        driver.execute_script("location.hash=arguments[0]",route)
+                        settings_wait.until(lambda d:d.execute_script("return document.getElementById(arguments[0]+'_sec').style.display==='block' && document.querySelector('#nav_menu a.active').hash==='#'+arguments[0]",route))
+                        results=driver.execute_script("""return arguments[0].map(id=>{
+                            const input=document.getElementById(id),row=input.closest('.prow'),
+                                label=row.querySelector(':scope > label:not(.checkbox)'),
+                                control=input.type==='checkbox'?input.nextElementSibling:input;
+                            const r=row.getBoundingClientRect(),l=label.getBoundingClientRect(),c=control.getBoundingClientRect();
+                            const inside=c.top>=r.top-1&&c.bottom<=r.bottom+1&&c.left>=r.left-1&&c.right<=r.right+1;
+                            const narrow=innerWidth<=600;
+                            return {id,inside,aligned:narrow?c.top>=l.bottom-1:Math.abs((l.top+l.bottom-c.top-c.bottom)/2)<=2,
+                                display:getComputedStyle(row).display,width:innerWidth,density:document.body.dataset.density};
+                        });""",ids)
+                        assert all(v["inside"] and v["aligned"] and v["display"]=="grid" for v in results), results
+                        measured+=len(results)
+            driver.execute_script("location.hash='performance'")
+            settings_wait.until(lambda d:d.execute_script("return document.getElementById('performance_sec').style.display==='block'"))
+            assert driver.execute_script("""const r=document.getElementById('hz_delayOnIdle').closest('.prow');
+                return document.body.classList.contains('advanced')||getComputedStyle(r).display==='none';""")
+        finally:
+            driver.set_window_size(original_size["width"],original_size["height"])
+            driver.execute_script("document.body.dataset.density=arguments[0];location.hash='settings'",original_density)
+            settings_wait.until(lambda d:d.execute_script("return document.getElementById('settings_sec').style.display==='block'"))
+        report["checks"].append({"name":"settings_row_alignment_geometry","status":"passed","measurements":measured})
         # Independently enumerate static editable controls on all settings pages.
         # Search each by its stable identifier and verify a result points to it.
         settings_wait.until(lambda d: d.find_element(By.ID,"search_input").is_displayed())
