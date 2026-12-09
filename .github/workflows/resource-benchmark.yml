@@ -1,0 +1,68 @@
+name: Resource benchmark
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [stable, off, adaptive]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: browser-actions/setup-firefox@v1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install selenium==4.29.0 Pillow==11.1.0
+      - name: Package and benchmark
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          mkdir -p dist reports
+          ref=HEAD
+          if [ "$MODE" = stable ]; then ref=d89451c1c978624f96baa6554f4af19183b18467; fi
+          git archive --format=zip --output=dist/test.zip "$ref" -- . ':!.github' ':!ci'
+          python ci/resource_benchmark.py dist/test.zip "reports/resource-$MODE.json" "$MODE"
+      - name: Summarize baseline
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          python - <<'PY'
+          import json, os, statistics
+          from pathlib import Path
+          mode=os.environ['MODE']
+          r=json.loads(Path(f'reports/resource-{mode}.json').read_text())
+          assert r['status']=='passed'
+          assert len(r['samples'])==300
+          assert [x['index'] for x in r['checkpoints']]==list(range(0,301,50))
+          lines=[f'## Long-session resource baseline: {mode}', '',
+                 '| Operations | DOM elements | Images | Videos | Browser tree RSS MiB |',
+                 '|---:|---:|---:|---:|---:|']
+          for x in r['checkpoints']:
+              rss=x['browser_tree_rss_kib']
+              lines.append(f"| {x['index']} | {x['elements']} | {x['images']} | {x['videos']} | {round(rss/1024,1) if rss is not None else 'n/a'} |")
+          lines+=['','| Preview type | First 50 operations median ms | Last 50 operations median ms |','|---|---:|---:|']
+          for kind in ('image','video'):
+              a,b=[statistics.median(x['verified_preview_ms'] for x in group if x['kind']==kind) for group in (r['samples'][:50],r['samples'][-50:])]
+              lines.append(f'| {kind} | {a:.1f} | {b:.1f} |')
+          lines+=['','RSS includes Firefox and geckodriver descendants and may double-count shared memory. DOM counts cover attached nodes only. Timings include WebDriver polling and video playback progression. No heap, listener or detached-node measurement. Memory and latency are informational; same-document operation and video cleanup are required.']
+          summary='\n'.join(lines)
+          Path(f'reports/resource-{mode}.md').write_text(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(summary)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resource-benchmark-${{ matrix.mode }}
+          path: reports/
+          if-no-files-found: warn
