@@ -27,4 +27,29 @@ PVI.preload({type:'mutation',targets:[{nodeType:1,items:[node(14000),node(14001)
 assert(timers.size);
 PVI.preload(false);
 assert.equal(timers.size,0);assert.equal(PVI.preloading,undefined);assert.equal(PVI.preloadHead,0);
+// Mutation roots overlap when a container and its children are added in one delivery.
+const parent={nodeType:1,items:[node(15000),node(15001)]};
+const child={nodeType:1,parentNode:parent,items:[parent.items[1]]};
+const detached={nodeType:1,isConnected:false,items:[node(15002)]};
+const sibling={nodeType:1,items:[node(15003)]};
+const scanned=[];
+PVI.collectMediaNodes=(t,sel,out)=>{scanned.push(t);out.push(...t.items)};
+PVI.preload();
+while(timers.size)step();
+scanned.length=0;
+processed.length=0;
+PVI.preload({type:'mutation',targets:[parent,child,parent,detached,sibling]});
+while(timers.size)step();
+assert.deepEqual(scanned,[parent,sibling]);
+assert.deepEqual(processed,[15000,15001,15003]);
+scanned.length=0;
+processed.length=0;
+for(const item of parent.items) delete item.IMGS_c_resolved;
+PVI.preload({type:'mutation',targets:[child,parent]});
+while(timers.size)step();
+// A descendant delivered first must keep its original queue priority.
+assert.deepEqual(scanned,[child,parent]);
+assert.deepEqual(processed,[15001,15000]);
+PVI.preload(false);
+console.log('Overlapping mutation roots, detached roots and first-seen order passed');
 console.log('Preload FIFO, dynamic append, duplicate suppression, cleanup and cancellation passed');
