@@ -121,6 +121,36 @@ try:
         """,server.server_port)
         assert profile_result.get("ok"), profile_result
         report["checks"].append({"name":"site_profiles_real_content_hello","status":"passed","result":profile_result})
+        # Test the real profile editor, including persistence, edit and deletion.
+        driver.get(f"moz-extension://{extension_uuid}/options.html?ci=profiles#profiles")
+        settings_wait.until(EC.element_to_be_clickable((By.ID,"site_profile_save")))
+        host=driver.find_element(By.ID,"site_profile_host")
+        host.send_keys("Example.COM")
+        driver.find_element(By.ID,"site_profile_save").click()
+        assert "at least one override" in driver.find_element(By.ID,"site_profile_status").text
+        from selenium.webdriver.support.ui import Select
+        Select(driver.find_element(By.ID,"site_profile_delay_mode")).select_by_value("override")
+        delay=driver.find_element(By.ID,"site_profile_delay")
+        delay.clear()
+        delay.send_keys("450")
+        Select(driver.find_element(By.ID,"site_profile_adaptive")).select_by_value("on")
+        driver.find_element(By.ID,"site_profile_save").click()
+        settings_wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR,'button[aria-label="Edit example.com"]')))
+        driver.refresh()
+        settings_wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR,'button[aria-label="Edit example.com"]'))).click()
+        assert driver.find_element(By.ID,"site_profile_delay").get_attribute("value")=="450"
+        assert Select(driver.find_element(By.ID,"site_profile_preload")).first_selected_option.get_attribute("value")=="inherit"
+        Select(driver.find_element(By.ID,"site_profile_adaptive")).select_by_value("off")
+        driver.find_element(By.ID,"site_profile_save").click()
+        settings_wait.until(lambda d:"Adaptive Hover: Off" in d.find_element(By.ID,"site_profiles_list").text)
+        driver.find_element(By.CSS_SELECTOR,'button[aria-label="Delete example.com"]').click()
+        settings_wait.until(EC.alert_is_present()).accept()
+        settings_wait.until(lambda d:"No site profiles yet" in d.find_element(By.ID,"site_profiles_list").text)
+        assert driver.execute_async_script("""const done=arguments[arguments.length-1];
+            browser.storage.local.get('hz').then(x=>done(JSON.parse(x.hz).siteProfiles.length===0),()=>done(false));""")
+        report["checks"].append({"name":"site_profiles_editor_create_edit_delete","status":"passed"})
+        driver.get(f"moz-extension://{extension_uuid}/options.html#settings")
+        settings_wait.until(lambda d:d.execute_script("return document.body.style.display==='block' && typeof cfg!=='undefined' && cfg && cfg.hz"))
         # Verify actual computed card backgrounds in every supported theme.
         original_theme = driver.execute_script("return document.body.dataset.theme")
         theme_surfaces = {}
