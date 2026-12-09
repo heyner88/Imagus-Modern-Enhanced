@@ -1196,7 +1196,10 @@ var initSettingsSearch = function () {
     };
     var platformHidden = function (node) {
         return ["opera","firefox","chrome","safari","maxthon"].some(function (name) {
-            return document.body.classList.contains(name) && node.closest("." + name);
+            // The body itself carries the platform class; only a marked
+            // descendant represents a platform-hidden control or group.
+            var marker = node.closest("." + name);
+            return document.body.classList.contains(name) && marker && marker !== document.body;
         });
     };
     // Discover controls rather than guessing which row layouts contain settings.
