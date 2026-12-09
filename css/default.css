@@ -1537,3 +1537,92 @@ body[data-theme$="_MODERN"] #nav_menu > a[href="#info"] {
         padding: 8px 5px;
     }
 }
+
+
+/* Keep appearance rows contained and aligned; avoid legacy float overflow. */
+body[data-theme$="_MODERN"] #settings_sec .appearance_settings .prow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    min-height: var(--control-height);
+}
+body[data-theme$="_MODERN"] #settings_sec .appearance_settings .prow > label,
+body[data-theme$="_MODERN"] #settings_sec .appearance_settings .prow > span {
+    width: auto;
+    max-width: 100%;
+    margin: 0;
+    padding-top: 0;
+    float: none;
+}
+body[data-theme$="_MODERN"] #settings_sec .appearance_settings .prow > span {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+body[data-theme$="_MODERN"] #settings_sec .appearance_settings select,
+body[data-theme$="_MODERN"] #settings_sec .appearance_settings input {
+    margin: 0;
+    max-width: 100%;
+}
+@media (max-width: 600px) {
+    body[data-theme$="_MODERN"] #settings_sec .appearance_settings .prow {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 5px;
+    }
+    body[data-theme$="_MODERN"] #settings_sec .appearance_settings .prow > span {
+        justify-content: flex-start;
+    }
+}
+
+/* All Sieve tile states must use the same theme palette. */
+body[data-theme$="_MODERN"] #sieve_container > div > span {
+    background: var(--surface-muted);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+}
+body[data-theme$="_MODERN"] #sieve_container > div:not(.opened) > span:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+    border-color: var(--accent-strong);
+    border-radius: 7px;
+}
+body[data-theme$="_MODERN"] #sieve_container > .selected > span,
+body[data-theme$="_MODERN"] #sieve_container > .selected:not(.opened) > span:hover {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    border-color: var(--accent-strong);
+    box-shadow: inset 3px 0 0 var(--accent-strong);
+}
+body[data-theme$="_MODERN"] #sieve_container > div.opened {
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-inline-start: 3px solid var(--accent-strong);
+    border-radius: 9px;
+    box-shadow: none;
+}
+body[data-theme$="_MODERN"] #sieve_container > .opened > span {
+    background: var(--surface);
+}
+body[data-theme$="_MODERN"] #sieve_container > .disabled > span,
+body[data-theme$="_MODERN"] #sieve_container > .disabled:not(.opened) > span:hover,
+body[data-theme$="_MODERN"] #sieve_container > .disabled.selected > span,
+body[data-theme$="_MODERN"] #sieve_container > .disabled.selected:not(.opened) > span:hover {
+    color: var(--danger);
+    text-shadow: none;
+}
+body[data-theme$="_MODERN"] #sieve_container > .move {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--accent-strong);
+    border-radius: 7px;
+    box-shadow: var(--shadow);
+    z-index: 1;
+}
+body[data-theme$="_MODERN"] #sieve_container span.focus,
+body[data-theme$="_MODERN"] #sieve_container span.focus:hover {
+    background: var(--surface) !important;
+    color: var(--text);
+    border: 1px solid var(--accent-strong) !important;
+}
