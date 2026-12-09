@@ -66,13 +66,13 @@
 		</div>
 
 		<section id="settings_sec">
-			<h2>⚙️ Main Settings</h2>
+			<h2>Main Settings</h2>
 			<a href="http://forum.ru-board.com/topic.cgi?forum=5&topic=50874&start=0&limit=1&m=7#1" target="_blank">
 				<h1 data-lng="MUST_READ"></h1>
 			</a>
 
 			<fieldset>
-				<legend>🖱️ Activation</legend>
+				<legend>Activation</legend>
 				<div class="prow tiptop">
 					<div class="tip" data-lng="HZ_ENDIS_TIP"></div>
 					<select name="hz_deactivate" class="fn number" title="Enable or disable the extension.">
@@ -212,7 +212,7 @@
 
 		<section id="performance_sec" class="preference_section">
 			<h2>Performance</h2>
-            <p class="field_hint">Manage responsiveness, media loading and resolver optimizations. Named preferences use Save; Fast Resolver and local rule optimization apply immediately and may require reloading website tabs.</p>
+            <p class="field_hint">Manage hover responsiveness, media loading and caching. Use Save to apply changes, then reload affected website tabs.</p>
 			<fieldset>
 				<legend>Hover responsiveness</legend>
 				<div class="prow">
@@ -279,34 +279,15 @@
 				<small class="field_hint">Uses lazy-load attributes, srcset, picture sources, and conservative URL variants.</small>
 			</fieldset>
 
-            <fieldset class="feature_card">
-                <legend>Resolver optimization</legend>
-                <div class="prow"><label for="fast_resolver_v2_enabled">Fast Resolver (50 ms scheduling)</label><span><input id="fast_resolver_v2_enabled" type="checkbox"><label for="fast_resolver_v2_enabled" class="checkbox"></label></span></div>
-                <button type="button" id="fast_resolver_v2_refresh">Check status</button>
-                <pre id="fast_resolver_v2_status" role="status" style="white-space: pre-wrap;"></pre>
-                <p>Opt-in, defaults OFF. This affects eligible background-resolved media on all websites, not only Reddit or videos. It never changes the configured hover delay, site-specific resolver delay, or any Sieve rule. Reload website tabs after switching. Turn it off immediately if it causes premature requests or other regressions.</p>
-                			<div class="prow advanced">
+            <fieldset class="feature_card advanced">
+                <legend>Resolver cache</legend>
+                <div class="prow advanced">
 				<label for="tls_resolveLRUMax">Resolver cache size (entries)</label>
 				<span>
 					<input id="tls_resolveLRUMax" name="tls_resolveLRUMax" type="number" min="100" max="5000" step="50" value="500">
 				</span>
 			</div>
                 <p class="field_hint advanced">The resolver cache limit is saved using Save. A larger cache can retain more resolved entries but may consume more memory.</p>
-            </fieldset>
-            <fieldset class="feature_card">
-                <legend>Rule optimization</legend>
-                <div class="prow"><label for="sieve_overlay_enabled">Local Sieve optimization (Reddit)</label><span><input id="sieve_overlay_enabled" type="checkbox"><label for="sieve_overlay_enabled" class="checkbox"></label></span></div>
-                <button type="button" id="sieve_overlay_refresh">Check status</button>
-                <pre id="sieve_overlay_status" role="status" style="white-space: pre-wrap;"></pre>
-                <p>The community Sieve remains unmodified. If upstream changes the rule, the optimization is skipped automatically. After changing this setting, reload affected website tabs. This toggle does not control Fast Resolver diagnostic mode.</p>
-            </fieldset>
-            <fieldset class="feature_card">
-                <legend>Optimization dashboard</legend>
-                <p>Shows effective runtime settings and compatibility with community Sieve updates. Monitoring is lightweight; no URLs or browsing histories are collected here.</p>
-                <button type="button" id="optimization_dashboard_refresh">Refresh dashboard</button>
-                <pre id="optimization_dashboard_status" role="status" style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
-                <p>Rule-load counters are temporary and reset if Firefox recreates the background page. Advanced video and preview measurements remain opt-in under Info.</p>
-                <p class="field_hint">For detailed capture, counters and rule testing, open <a href="#info">Info</a>.</p>
             </fieldset>
 		</section>
 
@@ -861,6 +842,33 @@
 				<button type="button" id="diag_reset">Reset counters</button>
 			</div>
 			<textarea id="diag_snapshot" rows="8" readonly style="width: 100%; resize: vertical;"></textarea>
+            <details id="experimental_optimizations" class="diagnostic_card">
+                <summary>Experimental optimizations and runtime status</summary>
+                <p class="field_hint">Developer experiments, not required for ordinary browsing. These switches apply immediately; saved states are preserved. Reload affected website tabs after changing them.</p>
+            <fieldset class="feature_card">
+                <legend>Experimental Fast Resolver</legend>
+                <div class="prow"><label for="fast_resolver_v2_enabled">Fast Resolver (50 ms scheduling)</label><span><input id="fast_resolver_v2_enabled" type="checkbox"><label for="fast_resolver_v2_enabled" class="checkbox"></label></span></div>
+                <button type="button" id="fast_resolver_v2_refresh">Check status</button>
+                <pre id="fast_resolver_v2_status" role="status" style="white-space: pre-wrap;"></pre>
+                <p>Opt-in, defaults OFF. This affects eligible background-resolved media on all websites, not only Reddit or videos. It never changes the configured hover delay, site-specific resolver delay, or any Sieve rule. Reload website tabs after switching. Turn it off immediately if it causes premature requests or other regressions.</p>
+            </fieldset>
+
+            <fieldset class="feature_card">
+                <legend>Rule optimization</legend>
+                <div class="prow"><label for="sieve_overlay_enabled">Local Sieve optimization (Reddit)</label><span><input id="sieve_overlay_enabled" type="checkbox"><label for="sieve_overlay_enabled" class="checkbox"></label></span></div>
+                <button type="button" id="sieve_overlay_refresh">Check status</button>
+                <pre id="sieve_overlay_status" role="status" style="white-space: pre-wrap;"></pre>
+                <p>The community Sieve remains unmodified. If upstream changes the rule, the optimization is skipped automatically. After changing this setting, reload affected website tabs. This toggle does not control Fast Resolver diagnostic mode.</p>
+            </fieldset>
+            <fieldset class="feature_card">
+                <legend>Optimization dashboard</legend>
+                <p>Shows effective runtime settings and compatibility with community Sieve updates. Monitoring is lightweight; no URLs or browsing histories are collected here.</p>
+                <button type="button" id="optimization_dashboard_refresh">Refresh dashboard</button>
+                <pre id="optimization_dashboard_status" role="status" style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
+                <p>Rule-load counters are temporary and reset if Firefox recreates the background page. Advanced video and preview measurements remain opt-in under Info.</p>
+                <p class="field_hint">For detailed capture and rule testing, use the other diagnostics below.</p>
+            </fieldset>
+            </details>
             <details style="margin-top: 14px;">
                 <summary>Developer diagnostics — video and preview timing</summary>
                 <div>
