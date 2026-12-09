@@ -722,6 +722,10 @@ function colorWithAlpha(value, alpha, fallback) {
                         linkMatched: linkMatched,
                         imgMatched: imgMatched,
                     });
+                    // The link-resolution consumer stops at its first matching
+                    // rule, including useimg and resolver paths. Do not test
+                    // lower-priority rules that it cannot reach.
+                    break;
                 }
             }
 
