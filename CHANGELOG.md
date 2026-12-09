@@ -1,6 +1,6 @@
-# Imagus Modern Enhanced 0.12.9 RC1
+# Imagus Modern Enhanced 0.12.9 Stable
 
-Firefox MV2 performance and reliability release candidate. Manifest version 0.12.9 is numeric for Firefox compatibility; RC1 is a release label, not a separate add-on identity. Existing Gecko ID, permissions and default Adaptive Hover setting (off) are unchanged. The 0.12.8 stable release remains available.
+Firefox MV2 performance and reliability stable release, promoted from RC1 on December 9, 2026 following successful owner-reported daily-use testing. Stable promotion changes release metadata and documentation only. Existing Gecko ID, permissions and default Adaptive Hover setting (off) are unchanged. The 0.12.8 stable release remains available.
 
 ## Changes
 - Optional Adaptive Hover production delay cap for eligible ordinary hovers.

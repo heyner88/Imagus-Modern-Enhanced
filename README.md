@@ -1,6 +1,6 @@
-# Imagus Modern Enhanced 0.12.9 RC1
+# Imagus Modern Enhanced 0.12.9 Stable
 
-Firefox MV2 performance release candidate. See RELEASE-NOTES.md for changes, installation and manual qualification. Adaptive Hover remains optional and disabled by default. The 0.12.8 stable release is unchanged.
+Firefox MV2 performance stable release, promoted from RC1 following successful owner-reported daily-use testing. See RELEASE-NOTES.md for changes, installation and manual qualification. Adaptive Hover remains optional and disabled by default. The 0.12.8 stable release is unchanged.
 
 ---
 

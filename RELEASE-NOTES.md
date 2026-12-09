@@ -1,6 +1,6 @@
-# Imagus Modern Enhanced 0.12.9 RC1
+# Imagus Modern Enhanced 0.12.9 Stable
 
-Firefox MV2 performance and reliability release candidate. Manifest version 0.12.9 is numeric for Firefox compatibility; RC1 is a release label, not a separate add-on identity. Existing Gecko ID, permissions and default Adaptive Hover setting (off) are unchanged. The 0.12.8 stable release remains available.
+Firefox MV2 performance and reliability stable release, promoted from RC1 on December 9, 2026 following successful owner-reported daily-use testing. Stable promotion changes release metadata and documentation only. Existing Gecko ID, permissions and default Adaptive Hover setting (off) are unchanged. The 0.12.8 stable release remains available.
 
 ## Changes
 - Optional Adaptive Hover production delay cap for eligible ordinary hovers.
@@ -12,12 +12,12 @@ Firefox MV2 performance and reliability release candidate. Manifest version 0.12
 - Preserve existing tests; expensive performance suites now run on demand.
 
 ## Automated qualification
-The production tree before RC metadata changes passed PR #51's ten workflows; PR #52 passed the three automatic workflows. Full performance qualification on main (commit e665fdc3a2b65b5913053887a7f4beb7397c5522, run 48368106967) passed all 14 jobs across seven suites. Concurrent same-URL GET requests fell from 30 to 10 in the controlled resolver test. At 10,000 gallery links, Adaptive ON dynamic image median was approximately 470 ms versus 472 ms stable; static image median was 571 ms versus 510 ms stable. These are synthetic observations on separate runners, not guaranteed real-world speedups. RC packaging and manual qualification are pending.
+The production tree before RC metadata changes passed PR #51's ten workflows; PR #52 passed the three automatic workflows. Full performance qualification on main (commit e665fdc3a2b65b5913053887a7f4beb7397c5522, run 48368106967) passed all 14 jobs across seven suites. Concurrent same-URL GET requests fell from 30 to 10 in the controlled resolver test. At 10,000 gallery links, Adaptive ON dynamic image median was approximately 470 ms versus 472 ms stable; static image median was 571 ms versus 510 ms stable. These are synthetic observations on separate runners, not guaranteed real-world speedups. RC1 passed Firefox validation, reset lifecycle and cache policy checks (runs 48373318835, 48373318818 and 48373318815). The owner reported successful extended daily-use testing on December 9, 2026: images felt faster and more responsive with Adaptive Hover enabled; video responsiveness felt broadly unchanged. The owner subsequently confirmed the build worked great and authorized moving forward. These are subjective owner observations, not independently reproduced measurements or individual checklist confirmations. Stable packaging validation remains required.
 
 ## Install and rollback
-Export preferences and Sieve rules; keep the 0.12.8 stable package. Download the firefox-candidate artifact from this RC pull request's successful Firefox validation run, extract the outer artifact ZIP and then the extension ZIP. In a separate Firefox test profile, open about:debugging#/runtime/this-firefox, choose Load Temporary Add-on and select manifest.json. The unsigned temporary install disappears on restart; persistent installation requires appropriate signing. The unchanged Gecko ID means this is an upgrade, not a companion installation in the same profile.
+Export preferences and Sieve rules; keep the 0.12.8 stable package. Download the firefox-candidate artifact from the stable promotion pull request's successful Firefox validation run, extract the outer artifact ZIP and then the extension ZIP. In a separate Firefox test profile, open about:debugging#/runtime/this-firefox, choose Load Temporary Add-on and select manifest.json. The unsigned temporary install disappears on restart; persistent installation requires appropriate signing. The unchanged Gecko ID means this is an upgrade, not a companion installation in the same profile.
 
-## Manual qualification checklist
+## Manual qualification checklist (reference)
 - [ ] Ordinary image hover and rapid target switching: no unwanted or stale previews.
 - [ ] Flickr and Wikimedia large images: original media quality and responsive previews.
 - [ ] Reddit images, galleries, native videos, and infinite scroll: correct resolution, playback and cleanup.
@@ -27,7 +27,7 @@ Export preferences and Sieve rules; keep the 0.12.8 stable package. Download the
 - [ ] Sieve update, protected rules, recovery restore/undo and export (test profile with backup).
 - [ ] Normal browsing with diagnostics off, settings persistence and no recurring extension errors.
 
-Report failures and perceived behavior; no mandatory diagnostic captures. Stable promotion requires manual qualification and successful RC checks.
+The checklist is retained as reference for future regressions; individual items were not separately reported as passed. No mandatory diagnostic captures. Stable promotion is based on the owner's overall successful daily-use qualification and the automated RC checks.
 
 ---
 
