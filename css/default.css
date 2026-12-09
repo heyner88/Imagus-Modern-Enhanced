@@ -1309,3 +1309,139 @@ input[type="checkbox"]:focus-visible + .checkbox {
         min-width: 80px;
     }
 }
+
+
+/* 0.13 settings foundation: modern themes only; retain legacy skin overrides. */
+body[data-theme$="_MODERN"] {
+    --control-height: 34px;
+}
+body[data-theme="LIGHT_MODERN"] { color-scheme: light; }
+body[data-theme="DARK_MODERN"], body[data-theme="HIGH_CONTRAST_MODERN"] { color-scheme: dark; }
+body[data-theme="SYSTEM_MODERN"] { color-scheme: light dark; }
+
+body[data-theme$="_MODERN"] #nav_menu {
+    gap: 4px;
+    padding: 5px;
+}
+body[data-theme$="_MODERN"] #nav_menu > a {
+    position: relative;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+body[data-theme$="_MODERN"] #nav_menu > a.active {
+    box-shadow: inset 0 -3px 0 var(--accent);
+}
+body[data-theme$="_MODERN"] #right_panel > aside {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 10px;
+}
+body[data-theme$="_MODERN"] #right_panel .search {
+    min-width: min(220px, 100%);
+}
+body[data-theme$="_MODERN"] #right_panel #save_button {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    border-color: var(--accent-strong);
+}
+body[data-theme$="_MODERN"] #right_panel #save_button:hover {
+    background: var(--surface-hover);
+}
+body[data-theme$="_MODERN"] #right_panel > aside > .advanced {
+    color: var(--text);
+}
+
+body[data-theme$="_MODERN"] input:not([type="range"]):not([type="color"]),
+body[data-theme$="_MODERN"] textarea,
+body[data-theme$="_MODERN"] select,
+body[data-theme$="_MODERN"] code,
+body[data-theme$="_MODERN"] .file_button,
+body[data-theme$="_MODERN"] button,
+body[data-theme$="_MODERN"] .action_buttons > span {
+    background-image: none;
+    background-color: var(--surface-muted);
+    color: var(--text);
+    border-color: var(--border);
+}
+body[data-theme$="_MODERN"] button,
+body[data-theme$="_MODERN"] select,
+body[data-theme$="_MODERN"] input[type="text"],
+body[data-theme$="_MODERN"] input[type="number"],
+body[data-theme$="_MODERN"] input[type="url"] {
+    min-height: var(--control-height);
+}
+body[data-theme$="_MODERN"] button:hover:not(:disabled),
+body[data-theme$="_MODERN"] .file_button:hover {
+    background-color: var(--surface-hover);
+    color: var(--accent-strong);
+    border-color: var(--accent-strong);
+}
+body[data-theme$="_MODERN"] button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+body[data-theme$="_MODERN"] :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible,
+body[data-theme$="_MODERN"] .file_button:focus-within {
+    outline: 2px solid var(--accent-strong);
+    outline-offset: 2px;
+}
+
+/* Checkboxes without a custom adjacent label use the native control.
+   Custom controls stay visually unchanged but become keyboard-focusable. */
+body[data-theme$="_MODERN"] input[type="checkbox"] {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin: 0 4px;
+    vertical-align: middle;
+    accent-color: var(--accent-strong);
+    box-shadow: none;
+}
+body[data-theme$="_MODERN"] input[type="checkbox"]:has(+ .checkbox) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+}
+body[data-theme$="_MODERN"] input[type="checkbox"]:focus-visible + .checkbox {
+    outline: 2px solid var(--accent-strong);
+    outline-offset: 2px;
+}
+body[data-theme$="_MODERN"] a { color: var(--accent-strong); }
+body[data-theme$="_MODERN"] #nav_menu > a { color: var(--muted); }
+body[data-theme$="_MODERN"] #nav_menu > a:is(:hover,.active) { color: var(--accent-strong); }
+body[data-theme$="_MODERN"] hr { border-color: var(--border); }
+body[data-theme$="_MODERN"] #importer,
+body[data-theme$="_MODERN"] .tip:hover {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border);
+    box-shadow: var(--shadow);
+}
+body[data-theme$="_MODERN"] #settings_sec fieldset {
+    min-inline-size: 0;
+}
+body[data-theme$="_MODERN"] #settings_sec .prow > span:not(.clean) :is(input, select) {
+    max-width: 100%;
+}
+body[data-theme$="_MODERN"][data-density="compact"] { --control-height: 28px; }
+
+@media (max-width: 600px) {
+    body[data-theme$="_MODERN"] #settings_sec .prow > label:not(.checkbox),
+    body[data-theme$="_MODERN"] #settings_sec .prow > span:not(.clean) {
+        width: 100%;
+        max-width: 100%;
+        float: none;
+        text-align: start;
+    }
+    body[data-theme$="_MODERN"] #right_panel .op_buttons,
+    body[data-theme$="_MODERN"] #right_panel .imexport {
+        flex-wrap: wrap;
+    }
+    body[data-theme$="_MODERN"] #nav_menu > a { flex: 1 1 28%; }
+}
