@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify preload queue lifecycle
+        run: node ci/preload_queue_test.cjs
       - name: Qualify cache policies
         run: node ci/cache_policy_benchmark.cjs
       - name: Summarize
