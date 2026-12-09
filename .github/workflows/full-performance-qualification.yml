@@ -1,0 +1,20 @@
+name: Full performance qualification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hover:
+    uses: ./.github/workflows/hover-benchmark.yml
+  resolver:
+    uses: ./.github/workflows/resolver-benchmark.yml
+  image:
+    uses: ./.github/workflows/image-benchmark.yml
+  video:
+    uses: ./.github/workflows/video-benchmark.yml
+  resource:
+    uses: ./.github/workflows/resource-benchmark.yml
+  detached:
+    uses: ./.github/workflows/detached-target-benchmark.yml
+  large-page:
+    uses: ./.github/workflows/large-page-benchmark.yml
