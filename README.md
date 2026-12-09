@@ -1,3 +1,9 @@
+# Imagus Modern Enhanced 0.12.9 RC1
+
+Firefox MV2 performance release candidate. See RELEASE-NOTES.md for changes, installation and manual qualification. Adaptive Hover remains optional and disabled by default. The 0.12.8 stable release is unchanged.
+
+---
+
 # Imagus Modern Enhanced 0.12.8 Stable
 
 Firefox stable source release focused on Sieve reliability, promoted from RC1 following successful automated and owner-reported manual qualification. See RELEASE-NOTES.md for changes, qualification, installation and limitations. The 0.12.7 stable tag is unchanged.
