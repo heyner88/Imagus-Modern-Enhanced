@@ -67,3 +67,21 @@ move.cancel();assert.equal(pending.size,0);
 console.log('Hover throttle latest-event delivery and cancellation passed');
 const report={status:'passed',cycles:2000,preservedResolverCases:preserved,remainingModeledTimers:active.size,remainingModeledListeners:listeners.size,videoLoadCalls:loads};
 fs.mkdirSync('reports',{recursive:true});fs.writeFileSync('reports/reset-lifecycle.json',JSON.stringify(report,null,2));console.log(report);
+
+ // Exercise actual media-size decision logic without a browser layout engine.
+{
+ const a=src.indexOf('        isEnlargeable: function (');
+ const z=src.indexOf('\n        },',a)+11;
+ assert(a>=0&&z>a);
+ const media={CNT:null,IMG:null};
+ vm.runInNewContext('Object.assign(PVI,{'+src.slice(a,z)+'});',{PVI:media,topWinW:1920,topWinH:1080,cfg:{hz:{}}});
+ let reads=0;
+ const tiny={naturalWidth:2,naturalHeight:2,get clientWidth(){reads++;return 2},get clientHeight(){reads++;return 2}};
+ assert.equal(media.isEnlargeable(tiny),false);
+ assert.equal(reads,0);
+ const container={get clientWidth(){reads++;return 100},get clientHeight(){reads++;return 100},getBoundingClientRect(){return {left:0,top:0,right:100,bottom:100}}};
+ const image={naturalWidth:800,naturalHeight:600,getBoundingClientRect(){return {left:0,top:0,right:300,bottom:200}}};
+ assert.equal(media.isEnlargeable(container,image,true),true);
+ assert.equal(reads,0);
+ console.log('Media geometry: tiny and overflow paths avoid unused client size reads');
+}
