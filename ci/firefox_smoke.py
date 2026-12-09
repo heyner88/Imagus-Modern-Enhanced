@@ -66,17 +66,21 @@ try:
         # Independently enumerate static editable controls on all settings pages.
         # Search each by its stable identifier and verify a result points to it.
         settings_wait.until(lambda d: d.find_element(By.ID,"search_input").is_displayed())
-        coverage = driver.execute_script("""const fields=Array.from(document.querySelectorAll('form > section input, form > section select, form > section textarea'));
+        coverage = driver.execute_script("""const fields=Array.from(document.querySelectorAll('form > section input, form > section select, form > section textarea, #tls_advanced'));
             const eligible=fields.filter(e=>(e.id||e.name)&&!e.readOnly&&e.type!=='hidden'&&
                 !e.closest('#sieve_container,#sieve_recovery_panel,#sieve_tips')&&
                 !['opera','firefox','chrome','safari','maxthon'].some(p=>document.body.classList.contains(p)&&e.closest('.'+p)));
             const input=document.getElementById('search_input'), missing=[];
             const counts={};
             for(const field of eligible){
-                const key=field.id||field.name, section=field.closest('section').id;
+                const key=field.id||field.name, section=field.closest('section')?.id||'toolbar';
                 counts[section]=(counts[section]||0)+1;
                 input.value=key; input.dispatchEvent(new Event('input',{bubbles:true}));
-                if(!Array.from(document.querySelectorAll('#settings_search_list button')).some(b=>b.dataset.settingKey===key))missing.push(key);
+                const result=Array.from(document.querySelectorAll('#settings_search_list button')).find(b=>b.dataset.settingKey===key);
+                if(!result){missing.push(key);continue;}
+                const label=result.firstElementChild.textContent;
+                input.value=label;input.dispatchEvent(new Event('input',{bubbles:true}));
+                if(!Array.from(document.querySelectorAll('#settings_search_list button')).some(b=>b.dataset.settingKey===key))missing.push(key+' (label)');
             }
             input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
             return {total:eligible.length,counts,missing};""")
