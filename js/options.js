@@ -1183,7 +1183,9 @@ var initSettingsSearch = function () {
         return clean(copy.textContent);
     };
     var add = function (route, target, label, keywords) {
-        if (!target || !label || entries.some(function (item) { return item.target === target; })) return;
+        if (!target || !label) return;
+        var previous = entries.find(function (item) { return item.target === target; });
+        if (previous) { previous.key += " " + normalize(label + " " + keywords); return; }
         var category = text(menu.querySelector('a[href="#' + route + '"]'));
         var advanced = !!target.closest(".advanced") || route === "downloads";
         var group = target.closest("fieldset");
@@ -1197,20 +1199,36 @@ var initSettingsSearch = function () {
             return document.body.classList.contains(name) && node.closest("." + name);
         });
     };
-    ["settings","appearance","performance","media","downloads","tools","sieve"].forEach(function (route) {
-        var section = $(route + "_sec");
-        section.querySelectorAll(".prow, .sub_shortcuts > li:not(.shortcuts), .shortcuts > label, :scope > li").forEach(function (row) {
-            if (platformHidden(row) || row.closest("#sieve_container, #sieve_recovery_panel")) return;
-            var fields = Array.from(row.querySelectorAll("input[name],select[name],textarea[name]"));
-            if (!fields.length) return;
-            var labels = Array.from(row.querySelectorAll("label:not(.checkbox)")).map(text).filter(Boolean);
-            var label = labels.join(" / ") || (fields.some(function (field) { return field.name === "hz_deactivate"; }) ? text(row.closest("fieldset").querySelector("legend")) : text(row)) || text(row.closest("fieldset") && row.closest("fieldset").querySelector("legend"));
-            var fieldset = row.closest("fieldset");
-            var keywords = fields.map(function (field) {
-                return (field.name || "").replace(/^(hz|tls|keys)_/, "").replace(/([a-z])([A-Z])/g, "$1 $2") + " " + (field.title || "");
-            }).join(" ");
-            add(route, row, label, keywords + " " + text(fieldset && fieldset.querySelector("legend")));
-        });
+    // Discover controls rather than guessing which row layouts contain settings.
+    // Stable IDs/names make every eligible control independently searchable.
+    var controlKey = function (field) { return field.id || field.name; };
+    var wordsFor = function (value) {
+        return String(value || "").replace(/^(hz|tls|keys)_/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ");
+    };
+    var attributeText = function (field, attr) {
+        return field.dataset.lng && field.dataset.lngattr === attr
+            ? clean(new DOMParser().parseFromString(_(field.dataset.lng) || "", "text/html").body.textContent)
+            : field.getAttribute(attr) || "";
+    };
+    document.querySelectorAll("form > section input, form > section select, form > section textarea").forEach(function (field) {
+        if (!controlKey(field) || field.readOnly || field.type === "hidden" || platformHidden(field) ||
+            field.closest("#sieve_container, #sieve_recovery_panel, #sieve_tips")) return;
+        var section = field.closest("section"), route = section.id.replace(/_sec$/, "");
+        var row = field.closest(".prow, .shortcuts > label, li, label") || field;
+        var labels = Array.from(field.labels || []).filter(function (label) {
+            return !label.classList.contains("checkbox");
+        }).map(text).filter(Boolean);
+        var group = row.closest("fieldset");
+        var label = labels.join(" / ") || attributeText(field, "aria-label") || text(row) ||
+            attributeText(field, "title") || attributeText(field, "placeholder") ||
+            text(group && group.querySelector("legend")) || wordsFor(controlKey(field));
+        var options = field.tagName === "SELECT" && field.id !== "diag_v2_tab"
+            ? Array.from(field.options).map(text).join(" ") : "";
+        var keywords = [controlKey(field), wordsFor(field.name), wordsFor(field.id),
+            attributeText(field, "title"), attributeText(field, "placeholder"), options,
+            text(group && group.querySelector("legend"))].join(" ");
+        // Individual controls may share a row (e.g. paired shortcuts).
+        add(route, field, label, keywords);
     });
     // Explicit canonical aliases for common preferences, independent of the
     // translated DOM and the generic row discovery path.
@@ -1223,10 +1241,10 @@ var initSettingsSearch = function () {
      ["media","hz_popupRadius","Popup corner radius","image display radius"]].forEach(function (item) {
         var field = $(item[1]);
         if (!field) return;
-        var target = field.closest(".prow") || field;
+        var target = field;
         var existing = entries.find(function (entry) { return entry.target === target; });
         if (existing) existing.key += " " + normalize(item[2] + " " + item[3]);
-        else add(item[0], target, text(target.querySelector("label:not(.checkbox)")) || item[2], item[2] + " " + item[3]);
+        else add(item[0], target, item[2], item[2] + " " + item[3]);
     });
     [["downloads","downloads_sec","External tools","send image hosts"],
      ["grants","grants","Website permissions and exclusions","grants allow block"],
@@ -1260,7 +1278,8 @@ var initSettingsSearch = function () {
         removeReveal();
         var target = item.target;
         // Reveal the matching advanced setting temporarily, not its stored preference.
-        var hit = target.closest(".prow, li, label") || target;
+        var hit = target.closest(".prow, .shortcuts > label, li, label") || target;
+        if (target.matches("input, select, textarea") && !target.closest(".prow, li, label")) hit = target;
         if (target.id === "sieve_recovery_panel") hit = target;
         for (var detail = target.closest("details"); detail; detail = detail.parentElement.closest("details")) detail.open = true;
         hit.classList.add("settings_search_hit");
@@ -1298,12 +1317,13 @@ var initSettingsSearch = function () {
         matches = entries.filter(function (item) {
             return words.every(function (word) { return item.key.includes(word); });
         }).sort(function (a,b) {
-            return Number(normalize(b.label).includes(query)) - Number(normalize(a.label).includes(query));
+            return Number(normalize(b.target.id || b.target.name) === query) - Number(normalize(a.target.id || a.target.name) === query) || Number(normalize(b.label).includes(query)) - Number(normalize(a.label).includes(query));
         });
-        status.textContent = matches.length ? matches.length + " matching settings" + (matches.length > 12 ? " (showing first 12)" : "") : "No matching settings";
-        matches.slice(0,12).forEach(function (item) {
+        status.textContent = matches.length ? matches.length + " matching settings" : "No matching settings";
+        matches.forEach(function (item) {
             var button = document.createElement("button"), title = document.createElement("span"), category = document.createElement("small");
             button.type = "button";
+            button.dataset.settingKey = item.target.id || item.target.name || "";
             title.textContent = item.label;
             category.textContent = item.category + (item.advanced ? " · Advanced" : "");
             button.append(title, category);
