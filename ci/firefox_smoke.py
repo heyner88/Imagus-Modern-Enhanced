@@ -105,9 +105,22 @@ try:
         driver.get(f"moz-extension://{extension_uuid}/options.html#performance")
         settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && typeof cfg.hz.adaptiveHover === 'boolean'"))
         # Relocated controls must initialize from background state on direct navigation.
-        settings_wait.until(lambda d:d.execute_script("""return ['fast_resolver_v2_status','sieve_overlay_status','optimization_dashboard_status'].every(id=>{
-            const e=document.getElementById(id);return e.closest('section').id==='performance_sec' && e.textContent.trim() && !e.textContent.includes('unavailable') && !e.textContent.includes('Reading effective');
-        });"""))
+        def performance_status(d):
+            return d.execute_script("""return Object.fromEntries(['fast_resolver_v2_status','sieve_overlay_status','optimization_dashboard_status'].map(id=>{
+                const e=document.getElementById(id);return [id,{section:e.closest('section').id,text:e.textContent.trim()}];
+            }));""")
+        def performance_ready(d):
+            states=performance_status(d)
+            return (all(v["section"]=="performance_sec" for v in states.values()) and
+                states["fast_resolver_v2_status"]["text"].startswith(("Fast resolver ON","Fast resolver OFF")) and
+                states["sieve_overlay_status"]["text"].startswith("Status:") and
+                states["optimization_dashboard_status"]["text"].startswith("REDDIT_post overlay:") and
+                "Runtime Sieve rules:" in states["optimization_dashboard_status"]["text"])
+        try:
+            settings_wait.until(performance_ready)
+        except Exception:
+            print("Performance status at failure:",json.dumps(performance_status(driver)),flush=True)
+            raise
         assert driver.execute_script("""return document.getElementById('tls_resolveLRUMax').closest('section').id==='performance_sec' &&
             document.getElementById('diag_v2_mode').closest('section').id==='info_sec';""")
         report["checks"].append({"name":"performance_center_direct_navigation_status","status":"passed"})
