@@ -1230,6 +1230,7 @@ var initSettingsSearch = function () {
         // Individual controls may share a row (e.g. paired shortcuts).
         add(route, field, label, keywords);
     });
+    add("settings", $("tls_advanced"), text(document.querySelector('label[for="tls_advanced"]:not(.checkbox)')) || "Advanced", "advanced settings show options tls_advanced");
     // Explicit canonical aliases for common preferences, independent of the
     // translated DOM and the generic row discovery path.
     [["performance","hz_adaptiveHover","Adaptive Hover","adaptative hover responsiveness speed"],
@@ -1279,7 +1280,8 @@ var initSettingsSearch = function () {
         var target = item.target;
         // Reveal the matching advanced setting temporarily, not its stored preference.
         var hit = target.closest(".prow, .shortcuts > label, li, label") || target;
-        if (target.matches("input, select, textarea") && !target.closest(".prow, li, label")) hit = target;
+        if (target.id === "tls_advanced") hit = target.parentElement;
+        if (target.id !== "tls_advanced" && target.matches("input, select, textarea") && !target.closest(".prow, li, label")) hit = target;
         if (target.id === "sieve_recovery_panel") hit = target;
         for (var detail = target.closest("details"); detail; detail = detail.parentElement.closest("details")) detail.open = true;
         hit.classList.add("settings_search_hit");
