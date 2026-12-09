@@ -27,6 +27,7 @@
 		<a href="#settings" data-lng="SC_PREFS"></a>
 		<a href="#appearance">Appearance</a>
 		<a href="#performance">Performance</a>
+		<a href="#profiles">Site Profiles</a>
 		<a href="#media">Media</a>
 		<a href="#downloads">Downloads</a>
 		<a href="#tools" data-lng="SHORTCUTS"></a>
@@ -291,7 +292,35 @@
             </fieldset>
 		</section>
 
-		<section id="media_sec" class="preference_section">
+		<section id="profiles_sec" class="preference_section">
+            <h2>Site Profiles</h2>
+            <p class="field_hint">Override selected preferences for individual HTTP(S) hostnames. All other settings inherit the global configuration. Subdomains are separate; enter the exact hostname, without a URL or wildcard.</p>
+            <fieldset>
+                <legend>Saved profiles</legend>
+                <div id="site_profiles_list"></div>
+                <div class="op_buttons profile_actions">
+                    <button type="button" id="site_profile_new">New profile</button>
+                    <button type="button" id="site_profile_reload">Reload profiles</button>
+                </div>
+            </fieldset>
+            <fieldset id="site_profile_editor">
+                <legend>Profile editor</legend>
+                <div class="prow"><label for="site_profile_host">Website hostname</label><span><input type="text" id="site_profile_host" maxlength="253" placeholder="www.reddit.com" autocomplete="off"></span></div>
+                <div class="prow"><label for="site_profile_delay_mode">Hover delay</label><span><select id="site_profile_delay_mode"><option value="inherit">Inherit global</option><option value="override">Custom delay</option></select></span></div>
+                <div class="prow"><label for="site_profile_delay">Custom hover delay (ms)</label><span><input type="number" id="site_profile_delay" min="0" max="5000" step="1" value="300"></span></div>
+                <div class="prow"><label for="site_profile_adaptive">Adaptive Hover</label><span><select id="site_profile_adaptive"><option value="inherit">Inherit global</option><option value="on">Enabled</option><option value="off">Disabled</option></select></span></div>
+                <div class="prow"><label for="site_profile_preload">Preloading</label><span><select id="site_profile_preload"><option value="inherit">Inherit global</option><option value="0">Disabled</option><option value="1">Minimal</option><option value="2">On mouseover</option><option value="3">On page load</option></select></span></div>
+                <p class="field_hint" id="site_profile_global"></p>
+                <div class="op_buttons profile_actions">
+                    <button type="button" id="site_profile_save">Save profile</button>
+                    <button type="button" id="site_profile_cancel">Cancel</button>
+                </div>
+                <p id="site_profile_status" role="status" aria-live="polite"></p>
+                <p class="field_hint">Save profile applies only to this list, independently of the main Save button. Reload affected website tabs after saving or deleting.</p>
+            </fieldset>
+        </section>
+
+        <section id="media_sec" class="preference_section">
 			<h2>Media and preview</h2>
 			<fieldset>
 				<legend>Media and gallery</legend>
