@@ -38,7 +38,7 @@ jobs:
           s,c,p=[json.loads(Path(f'reports/video-{name}.json').read_text()) for name in ('stable','candidate','adaptive')]
           assert s['status']==c['status']==p['status']=='passed'
           assert len(s['samples'])==len(c['samples'])==len(p['samples'])==40
-          assert all(len(x['brief_samples'])==10 and len(x['replay_samples'])==60 and len(x['abandon_samples'])==15 for x in (s,c,p))
+          assert all(len(x['brief_samples'])==10 and len(x['replay_samples'])==60 and len(x['abandon_samples'])==15 and len(x['resolved_samples'])==15 for x in (s,c,p))
           key=lambda g:(g['layout'],g['slow'],g['repeat'])
           a,b,d=[{key(g):g for g in x['groups']} for x in (s,c,p)]
           assert a.keys()==b.keys()==d.keys()
@@ -64,6 +64,14 @@ jobs:
                   rows=[x for x in report['abandon_samples'] if x['scenario']==scenario]
                   lines.append(f"| {name} | {scenario} | {len(rows)} | {statistics.median(x['bytes_after_departure'] for x in rows):.0f} | {sum(x['active_transfers_after_observation'] for x in rows)} | {sum(x['disconnected_transfers'] for x in rows)} |")
           lines+=['','Transport measurements are server-side observations, not exact browser consumption. Player cleanup is required; transport settlement is informational.']
+          lines+=['','## Network-resolved video qualification','','| Configuration | Scenario | Trials | Median visible ms | Resolver requests | Original video requests | Replacement requests |','|---|---|---:|---:|---:|---:|---:|']
+          for name,report in [('stable',s),('off',c),('adaptive',p)]:
+              for scenario in sorted({x['scenario'] for x in report['resolved_samples']}):
+                  rows=[x for x in report['resolved_samples'] if x['scenario']==scenario]
+                  times=[x['visible_ms'] for x in rows if x['visible_ms'] is not None]
+                  median=round(statistics.median(times),1) if times else '-'
+                  lines.append(f"| {name} | {scenario} | {len(rows)} | {median} | {sum(x['resolver_requests'] for x in rows)} | {sum(x['video_requests'] for x in rows)} | {sum(x['replacement_requests'] for x in rows)} |")
+          lines+=['','A temporary deterministic Sieve rule and 120ms resolver endpoint exercise the actual network resolver and native player. No third-party sites, streaming or audio qualification.']
           summary='\n'.join(lines)
           Path('reports/video-comparison.md').write_text(summary)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(summary)
