@@ -1,0 +1,68 @@
+name: Large page benchmark
+on:
+  pull_request:
+    paths:
+      - 'includes/**'
+      - 'defaults.jsn'
+      - 'sieve.jsn'
+      - 'manifest.json'
+      - 'ci/large_page_benchmark.py'
+      - '.github/workflows/large-page-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [stable, off, adaptive]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: browser-actions/setup-firefox@v1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install selenium==4.29.0 Pillow==11.1.0
+      - name: Run large page benchmark
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          mkdir -p dist reports
+          ref=HEAD
+          if [ "$MODE" = stable ]; then ref=d89451c1c978624f96baa6554f4af19183b18467; fi
+          git archive --format=zip --output=dist/test.zip "$ref" -- . ':!.github' ':!ci'
+          python ci/large_page_benchmark.py dist/test.zip "reports/large-$MODE.json" "$MODE"
+      - name: Summarize
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          python - <<'PY'
+          import json,os,statistics
+          from pathlib import Path
+          mode=os.environ['MODE']
+          r=json.loads(Path(f'reports/large-{mode}.json').read_text())
+          assert r['status']=='passed' and len(r['samples'])==48 and len(r['checkpoints'])==8
+          lines=[f'## Large gallery: {mode}', '', '| Scenario | Links | DOM elements | Image median ms | Video median ms | Navigation ms | Append ms | RSS MiB |','|---|---:|---:|---:|---:|---:|---:|---:|']
+          for c in r['checkpoints']:
+              rows=[x for x in r['samples'] if x['scenario']==c['scenario'] and x['gallery_links']==c['gallery_links']]
+              assert len(rows)==6
+              a,b=[statistics.median(x['verified_preview_ms'] for x in rows if x['kind']==k) for k in ('image','video')]
+              rss=c['browser_tree_rss_kib']
+              lines.append(f"| {c['scenario']} | {c['gallery_links']} | {c['elements']} | {a:.1f} | {b:.1f} | {c['page_load_ms']} | {c['mutation_ms']:.1f} | {rss/1024:.1f} |" if rss is not None else f"| {c['scenario']} | {c['gallery_links']} | {c['elements']} | {a:.1f} | {b:.1f} | {c['page_load_ms']} | {c['mutation_ms']:.1f} | n/a |")
+          lines+=['','Navigation includes browser and fixture loading, not isolated extension startup. Append time measures synchronous DOM creation only, not observer processing. RSS is browser-wide. Previews use a dedicated visible target; explicit preload scanning and CPU attribution are not measured.']
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('\n'.join(lines))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: large-page-${{ matrix.mode }}
+          path: reports/
+          if-no-files-found: warn
