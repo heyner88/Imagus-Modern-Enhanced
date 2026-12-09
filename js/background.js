@@ -931,8 +931,10 @@ var applyPrefs = function (sentPrefs, callback) {
 
         // Normal settings saves omit this field; the existing default merge
         // inherits it from the current runtime. Validate every storage/import path.
-        newPrefs.hz.siteProfiles = normalizeSiteProfiles(newPrefs.hz.siteProfiles);
-        itemsToStore.hz = newPrefs.hz;
+        if (newPrefs.hz && Object.prototype.hasOwnProperty.call(newPrefs.hz, "siteProfiles")) {
+            newPrefs.hz.siteProfiles = normalizeSiteProfiles(newPrefs.hz.siteProfiles);
+            itemsToStore.hz = newPrefs.hz;
+        }
 
         // Publish preferences only after the storage callback succeeds.
         if (prefs_ && prefs_.sieve) newPrefs.sieve = prefs_.sieve;
