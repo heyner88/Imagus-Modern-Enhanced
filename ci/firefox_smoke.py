@@ -63,6 +63,64 @@ try:
         driver.get(f"moz-extension://{extension_uuid}/options.html#settings")
         settings_wait=WebDriverWait(driver,25)
         settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && typeof cfg.hz.adaptiveHover === 'boolean'"))
+        # Exercise the production hello path from real HTTP content-script
+        # contexts. Profile host is derived from the browser's message sender.
+        driver.set_script_timeout(45)
+        profile_result=driver.execute_async_script("""
+            const port=arguments[0], done=arguments[arguments.length-1];
+            (async()=>{
+                const read=async()=>JSON.parse((await browser.storage.local.get('hz')).hz);
+                const original=await read();
+                const pause=()=>new Promise(r=>setTimeout(r,100));
+                const save=async(hz, expected)=>{
+                    browser.runtime.sendMessage({cmd:'savePrefs',prefs:{hz}}).catch(()=>{});
+                    for(let i=0;i<100;i++){
+                        const current=await read();
+                        if(JSON.stringify(current.siteProfiles)===JSON.stringify(expected))return current;
+                        await pause();
+                    }
+                    throw Error('Profiles did not reach storage');
+                };
+                const expected=[{host:'127.0.0.1',overrides:{delay:725,adaptiveHover:true,preload:0}}];
+                const tabs=[];
+                try {
+                    const current=await save({...original,siteProfiles:[
+                        {host:' 127.0.0.1 ',overrides:{delay:725,adaptiveHover:true,preload:0,history:true}},
+                        {host:'127.0.0.1',overrides:{delay:1}},
+                        {host:'https://invalid.example/path',overrides:{delay:1}},
+                        {host:'invalid.example',overrides:{delay:-1,preload:5,adaptiveHover:'true'}}
+                    ]},expected);
+                    if(current.delay!==original.delay)throw Error('Global delay changed');
+                    const inspect=async(host)=>{
+                        const tab=await browser.tabs.create({url:'http://'+host+':'+port+'/index.html',active:false});
+                        tabs.push(tab.id);
+                        for(let i=0;i<100;i++){
+                            try {
+                                const result=await browser.tabs.executeScript(tab.id,{code:
+                                    "(async()=>{const r=await browser.runtime.sendMessage({cmd:'hello',need_sieve:false});const h=r.prefs.hz;return {delay:h.delay,adaptiveHover:h.adaptiveHover,preload:h.preload,history:h.history,profileList:'siteProfiles' in h,allow:r.allow,sievePending:r.prefs.sievePending};})()"});
+                                if(result&&result[0])return result[0];
+                            }catch(e){}
+                            await pause();
+                        }
+                        throw Error('No content-script hello response for '+host);
+                    };
+                    const matched=await inspect('127.0.0.1'), unmatched=await inspect('localhost');
+                    if(matched.delay!==725||matched.adaptiveHover!==true||matched.preload!==0||
+                        unmatched.delay!==original.delay||unmatched.adaptiveHover!==original.adaptiveHover||
+                        unmatched.preload!==original.preload||matched.history!==original.history||
+                        matched.profileList||unmatched.profileList||!matched.allow||!unmatched.allow||
+                        !matched.sievePending||!unmatched.sievePending)throw Error(JSON.stringify({matched,unmatched}));
+                    const ordinarySave={...original};delete ordinarySave.siteProfiles;
+                    await save(ordinarySave,expected);
+                    return {ok:true,matched,unmatched};
+                } finally {
+                    for(const id of tabs)await browser.tabs.remove(id).catch(()=>{});
+                    await save(original,original.siteProfiles);
+                }
+            })().then(done,e=>done({ok:false,error:String(e)}));
+        """,server.server_port)
+        assert profile_result.get("ok"), profile_result
+        report["checks"].append({"name":"site_profiles_real_content_hello","status":"passed","result":profile_result})
         # Verify actual computed card backgrounds in every supported theme.
         original_theme = driver.execute_script("return document.body.dataset.theme")
         theme_surfaces = {}
