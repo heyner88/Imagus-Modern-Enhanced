@@ -1,3 +1,20 @@
+# Imagus Modern Enhanced 0.12.9 RC1
+
+Firefox MV2 performance and reliability release candidate. Manifest version 0.12.9 is numeric for Firefox compatibility; RC1 is a release label, not a separate add-on identity. Existing Gecko ID, permissions and default Adaptive Hover setting (off) are unchanged. The 0.12.8 stable release remains available.
+
+## Changes
+- Optional Adaptive Hover production delay cap for eligible ordinary hovers.
+- Share in-flight eligible resolver GET requests while preserving caller-specific results.
+- Use bounded candidate and preload caches; stop link-rule scanning at the first eligible Sieve rule.
+- Drain preload queues with indexed FIFO consumption, release consumed references and avoid overlapping mutation subtree scans.
+- Cancel superseded hover movement callbacks and pending movement work on hide/reset.
+- Avoid redundant synchronous media geometry reads.
+- Preserve existing tests; expensive performance suites now run on demand.
+
+See RELEASE-NOTES.md for qualification, installation and manual testing.
+
+---
+
 # Imagus Modern Enhanced 0.12.8 Stable
 
 Promoted from RC1 on December 8, 2026, after all nine owner-reported manual checks passed. Release metadata and documentation only; runtime unchanged. Firefox MV2; unchanged Gecko ID and permissions. The v0.12.7 stable tag remains unchanged.
