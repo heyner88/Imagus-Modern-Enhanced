@@ -38,7 +38,7 @@ jobs:
           s,c,p=[json.loads(Path(f'reports/video-{name}.json').read_text()) for name in ('stable','candidate','adaptive')]
           assert s['status']==c['status']==p['status']=='passed'
           assert len(s['samples'])==len(c['samples'])==len(p['samples'])==40
-          assert all(len(x['brief_samples'])==10 and len(x['replay_samples'])==30 for x in (s,c,p))
+          assert all(len(x['brief_samples'])==10 and len(x['replay_samples'])==60 for x in (s,c,p))
           key=lambda g:(g['layout'],g['slow'],g['repeat'])
           a,b,d=[{key(g):g for g in x['groups']} for x in (s,c,p)]
           assert a.keys()==b.keys()==d.keys()
@@ -46,18 +46,18 @@ jobs:
           for k in a:
               x,y=a[k],b[k]
               lines.append(f"| {k[0]} | {k[1]} | {k[2]} | {x['visible_ms']:.1f} | {y['visible_ms']:.1f} | {x['playing_ms']:.1f} | {y['playing_ms']:.1f} | {x['http_requests']} | {y['http_requests']} |")
-          lines+=['','## Production Adaptive Hover comparison','','| MP4 metadata | Slow | Repeat URL | Off visible ms | On visible ms | Off requests | On requests |','|---|---|---|---:|---:|---:|---:|']
+          lines+=['','## Production Adaptive Hover comparison','','| MP4 metadata | Slow | Repeat URL | Off visible ms | On visible ms | Off requests | On requests |','|---|---|---|---|---:|---:|---:|---:|']
           for k in b:
               x,y=b[k],d[k]
               lines.append(f"| {k[0]} | {k[1]} | {k[2]} | {x['visible_ms']:.1f} | {y['visible_ms']:.1f} | {x['http_requests']} | {y['http_requests']} |")
           lines+=['','Five trials per group. Real native playback with silent H.264 fixtures and explicit autoplay permission. Slow fixture: 120ms response delay and approximate 2 MiB/s transfer. Repeat URL is not proof of a warm cache. HTTP bytes are server-side writes, not exact client consumption. No production changes or performance gate yet.']
           import statistics
-          lines+=['','## Same-document playback lifecycle','','| Configuration | Scenario | Phase | Median visible ms | Requests | Server bytes | Hidden playing observations |','|---|---|---|---:|---:|---:|---:|']
+          lines+=['','## Same-document playback lifecycle','','| Configuration | Cache policy | Scenario | Phase | Median visible ms | Requests | Server bytes | Hidden playing observations |','|---|---|---|---:|---:|---:|---:|']
           for name,report in [('stable',s),('off',c),('adaptive',p)]:
-              for scenario,phase in sorted({(x['scenario'],x['phase']) for x in report['replay_samples']}):
-                  rows=[x for x in report['replay_samples'] if x['scenario']==scenario and x['phase']==phase]
-                  lines.append(f"| {name} | {scenario} | {phase} | {statistics.median(x['visible_ms'] for x in rows):.1f} | {sum(x['http_requests'] for x in rows)} | {sum(x['bytes_sent'] for x in rows)} | {sum(x['hidden_playing'] for x in rows)} |")
-          lines+=['','Replay trials preserve the document between attempts. Hidden-player state is sampled 650ms after departure, not a continuous resource or memory measurement.']
+              for policy,scenario,phase in sorted({(x['cache_policy'],x['scenario'],x['phase']) for x in report['replay_samples']}):
+                  rows=[x for x in report['replay_samples'] if x['cache_policy']==policy and x['scenario']==scenario and x['phase']==phase]
+                  lines.append(f"| {name} | {policy} | {scenario} | {phase} | {statistics.median(x['visible_ms'] for x in rows):.1f} | {sum(x['http_requests'] for x in rows)} | {sum(x['bytes_sent'] for x in rows)} | {sum(x['hidden_playing'] for x in rows)} |")
+          lines+=['','Replay trials preserve the document between attempts and compare explicit public max-age=600 against no-store. Paused and source-cleared player after hide is required. Hidden-player state is sampled 650ms after departure, not a continuous resource or memory measurement.']
           summary='\n'.join(lines)
           Path('reports/video-comparison.md').write_text(summary)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(summary)
