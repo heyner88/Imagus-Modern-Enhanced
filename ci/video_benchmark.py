@@ -22,7 +22,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 out=pathlib.Path(sys.argv[2])
 out.parent.mkdir(parents=True,exist_ok=True)
 adaptive=len(sys.argv)>3 and sys.argv[3]=="adaptive"
-report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[],"replay_samples":[]}
+report={"status":"failed","samples":[],"groups":[],"adaptive":adaptive,"brief_samples":[],"replay_samples":[],"abandon_samples":[]}
 requests=[]
 lock=threading.Lock()
 driver=server=None
@@ -30,7 +30,7 @@ driver=server=None
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed=urlsplit(self.path)
-        if parsed.path not in ("/fast.mp4","/tail.mp4"):
+        if parsed.path not in ("/fast.mp4","/tail.mp4","/long.mp4"):
             return super().do_GET()
         data=(pathlib.Path(self.directory)/parsed.path[1:]).read_bytes()
         start,end=0,len(data)-1
@@ -45,7 +45,7 @@ class Handler(SimpleHTTPRequestHandler):
             start=int(m[1])
             end=min(end,int(m[2])) if m[2] else end
         body=data[start:end+1]
-        record={"path":self.path,"range":header,"bytes_sent":0,"started":time.monotonic()}
+        record={"path":self.path,"range":header,"bytes_sent":0,"started":time.monotonic(),"finished":False,"disconnected":False}
         with lock: requests.append(record)
         if "slow=1" in parsed.query: time.sleep(.12)
         try:
@@ -59,9 +59,12 @@ class Handler(SimpleHTTPRequestHandler):
                 chunk=body[offset:offset+32768]
                 self.wfile.write(chunk)
                 with lock: record["bytes_sent"]+=len(chunk)
-                if "slow=1" in parsed.query: time.sleep(len(chunk)/(2*1024*1024))
+                if "abandon=1" in parsed.query: time.sleep(len(chunk)/(256*1024))
+                elif "slow=1" in parsed.query: time.sleep(len(chunk)/(2*1024*1024))
         except (BrokenPipeError,ConnectionResetError):
-            pass
+            with lock: record["disconnected"]=True
+        finally:
+            with lock: record["finished"]=True
     def end_headers(self):
         # Repeat URL is an identity comparison, not a verified warm-cache test.
         # Only explicitly cacheable replay fixtures allow browser caching.
@@ -126,6 +129,8 @@ try:
         # Same encoded stream, different MP4 metadata placement.
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=640x360:rate=30","-t","6","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-an",str(root/"tail.mp4")],check=True)
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(root/"tail.mp4"),"-c","copy","-movflags","+faststart",str(root/"fast.mp4")],check=True)
+        # Long fast-start fixture gives an active, throttled transfer after departure.
+        subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=640x360:rate=30","-t","30","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-an","-movflags","+faststart",str(root/"long.mp4")],check=True)
         Image.new("RGB",(160,90),(60,100,140)).save(root/"thumb.jpg")
         Image.new("RGB",(1200,800),(60,100,140)).save(root/"warm.jpg")
         (root/"index.html").write_text('<!doctype html><body style="padding:60px"><a href="warm.jpg" id="warm"><img src="thumb.jpg"></a><a href="fast.mp4" id="target" style="margin-left:100px"><img src="thumb.jpg"></a><a href="fast.mp4" id="second" style="margin-left:100px"><img src="thumb.jpg"></a><div id="away" style="position:fixed;right:30px;bottom:30px;width:100px;height:100px">Away</div></body>')
@@ -252,6 +257,61 @@ try:
                     # Cacheable replays may legitimately have zero HTTP requests.
                     # First playback and a distinct URL must reach the server.
                     if phase=="first" or scenario=="different_url": assert rows,sample
+        # Cancel while the HTTP request is active, and after playback has begun.
+        # Observe transfer settlement separately from browser player cleanup.
+        for scenario in ("loading_leave","playing_leave","loading_switch"):
+            for trial in range(5):
+                path=f"/long.mp4?abandon=1&case={scenario}-{trial}"
+                other=f"/fast.mp4?switch={scenario}-{trial}"
+                driver.get(base+"/index.html")
+                away=driver.find_element(By.ID,"away")
+                warm=driver.find_element(By.CSS_SELECTOR,"#warm img")
+                target=driver.find_element(By.CSS_SELECTOR,"#target img")
+                second=driver.find_element(By.CSS_SELECTOR,"#second img")
+                driver.execute_script("arguments[0].parentNode.href=arguments[1];arguments[2].parentNode.href=arguments[3]",target,base+path,second,base+other)
+                ActionChains(driver,duration=0).move_to_element(away).move_to_element(warm).perform()
+                wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.naturalWidth===1200&&i.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))"))
+                ActionChains(driver,duration=0).move_to_element(away).perform()
+                time.sleep(.5)
+                with lock: before=len(requests)
+                driver.execute_script(OBSERVE,target,base+path)
+                ActionChains(driver,duration=0).move_to_element(target).perform()
+                def active_transfer(_):
+                    with lock: return any(r["path"]==path and not r["finished"] for r in requests[before:])
+                wait.until(active_transfer)
+                if scenario=="playing_leave":
+                    wait.until(lambda d:d.execute_script("return window.ciVideo.visible!==null&&window.ciVideo.playing!==null"))
+                initial=driver.execute_script("return window.ciVideo")
+                with lock:
+                    at_departure=sum(r["bytes_sent"] for r in requests[before:] if r["path"]==path)
+                    active=any(r["path"]==path and not r["finished"] for r in requests[before:])
+                assert active,{"scenario":scenario,"error":"transfer finished before departure"}
+                if scenario.startswith("loading"):
+                    assert initial["visible"] is None,{"scenario":scenario,"error":"already visible before departure"}
+                if scenario=="loading_switch":
+                    driver.execute_script(OBSERVE,second,base+other)
+                    ActionChains(driver,duration=0).move_to_element(second).perform()
+                    wait.until(lambda d:d.execute_script("return window.ciVideo.visible!==null&&window.ciVideo.playing!==null"))
+                else:
+                    ActionChains(driver,duration=0).move_to_element(away).perform()
+                time.sleep(1.5)
+                lifecycle=driver.execute_script("""return Array.from(document.querySelectorAll('video')).map(v=>({paused:v.paused,src:v.getAttribute('src'),visible:v.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})}));""")
+                with lock: rows=[dict(r) for r in requests[before:] if r["path"]==path]
+                sample={"scenario":scenario,"trial":trial,"bytes_at_departure":at_departure,
+                    "bytes_after_departure":sum(r["bytes_sent"] for r in rows)-at_departure,
+                    "active_transfers_after_observation":sum(not r["finished"] for r in rows),
+                    "disconnected_transfers":sum(r["disconnected"] for r in rows),
+                    "file_bytes":(root/"long.mp4").stat().st_size,
+                    "requests":len(rows),"player_state":lifecycle}
+                report["abandon_samples"].append(sample)
+                print("Video abandon:",json.dumps(sample),flush=True)
+                assert not any(v["src"]==base+path for v in lifecycle),sample
+                if scenario=="loading_switch":
+                    assert any(v["src"]==base+other and not v["paused"] and v["visible"] for v in lifecycle),sample
+                else:
+                    assert all(v["paused"] and not v["src"] for v in lifecycle),sample
+                # Transport settlement and excess bytes are informational for now.
+                ActionChains(driver,duration=0).move_to_element(away).perform()
         report["status"]="passed"
         print("Video benchmark:",json.dumps(report["groups"]),flush=True)
 except Exception as e:
