@@ -66,7 +66,13 @@ class Handler(SimpleHTTPRequestHandler):
         body=data[start:end+1]
         record={"path":self.path,"range":header,"bytes_sent":0,"started":time.monotonic(),"finished":False,"disconnected":False}
         with lock: requests.append(record)
-        if "slow=1" in parsed.query: time.sleep(.12)
+        # For loading cancellation tests, hold the response before sending
+        # headers or media bytes. This gives WebDriver a reliable window to
+        # leave after the request starts but before any frame can be decoded.
+        if "abandon=1" in parsed.query and ("case=loading_leave-" in parsed.query or "case=loading_switch-" in parsed.query):
+            time.sleep(1.5)
+        elif "slow=1" in parsed.query:
+            time.sleep(.12)
         try:
             self.send_response(206 if header else 200)
             self.send_header("Content-Type","video/webm" if parsed.path.endswith(".webm") else "video/mp4")
@@ -319,7 +325,7 @@ try:
                     wait.until(lambda d:d.execute_script("return window.ciVideo.visible!==null&&window.ciVideo.playing!==null"))
                 else:
                     ActionChains(driver,duration=0).move_to_element(away).perform()
-                time.sleep(1.5)
+                time.sleep(2.0)
                 lifecycle=driver.execute_script("""return Array.from(document.querySelectorAll('video')).map(v=>({paused:v.paused,src:v.getAttribute('src'),visible:v.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})}));""")
                 with lock: rows=[dict(r) for r in requests[before:] if r["path"]==path]
                 sample={"scenario":scenario,"trial":trial,"bytes_at_departure":at_departure,
