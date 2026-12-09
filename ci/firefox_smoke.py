@@ -63,6 +63,32 @@ try:
         driver.get(f"moz-extension://{extension_uuid}/options.html#settings")
         settings_wait=WebDriverWait(driver,25)
         settings_wait.until(lambda d:d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz && typeof cfg.hz.adaptiveHover === 'boolean'"))
+        # Independently enumerate static editable controls on all settings pages.
+        # Search each by its stable identifier and verify a result points to it.
+        settings_wait.until(lambda d: d.find_element(By.ID,"search_input").is_displayed())
+        coverage = driver.execute_script("""const fields=Array.from(document.querySelectorAll('input, select, textarea'));
+            const eligible=fields.filter(e=>(e.id==='tls_advanced'||(e.closest('section')&&e.closest('section').id.endsWith('_sec')))&&(e.id||e.name)&&!e.readOnly&&e.type!=='hidden'&&
+                !e.closest('#sieve_container,#sieve_recovery_panel,#sieve_tips')&&
+                !(()=>{for(let n=e;n&&n!==document.body;n=n.parentElement){
+                    if(['opera','firefox','chrome','safari','maxthon'].some(p=>document.body.classList.contains(p)&&n.classList.contains(p)))return true;
+                }return false;})());
+            const input=document.getElementById('search_input'), missing=[];
+            const counts={};
+            for(const field of eligible){
+                const key=field.id||field.name, section=field.closest('section')?.id||'toolbar';
+                counts[section]=(counts[section]||0)+1;
+                input.value=key; input.dispatchEvent(new Event('input',{bubbles:true}));
+                const result=Array.from(document.querySelectorAll('#settings_search_list button')).find(b=>b.dataset.settingKey===key);
+                if(!result){missing.push(key);continue;}
+                const label=result.firstElementChild.textContent;
+                input.value=label;input.dispatchEvent(new Event('input',{bubbles:true}));
+                if(!Array.from(document.querySelectorAll('#settings_search_list button')).some(b=>b.dataset.settingKey===key))missing.push(key+' (label)');
+            }
+            input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+            return {total:eligible.length,counts,missing,rawControls:fields.length,sectionCount:document.querySelectorAll('section').length,bodyClass:document.body.className};""")
+        assert coverage["total"] >= 130, coverage
+        assert not coverage["missing"], coverage
+        report["checks"].append({"name":"global_settings_search_all_static_controls","status":"passed","coverage":coverage})
         # Exercise the actual global search UI, including the reported queries.
         for query, label, target, route in (
             ("adaptative hover", "Adaptive Hover", "hz_adaptiveHover", "performance"),
