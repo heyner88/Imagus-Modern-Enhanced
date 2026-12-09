@@ -23,12 +23,21 @@ var setSettingsStatus = function (changed, message) {
     status.classList.toggle("dirty", !!changed);
 };
 
-var applySettingsTheme = function (theme) {
-    var link = $("theme_stylesheet");
-    if (link && theme) {
-        link.href = "./css/" + theme + ".css";
+var normalizeSettingsTheme = function (theme) {
+    if (["LIGHT_MODERN", "DARK_MODERN", "HIGH_CONTRAST_MODERN", "SYSTEM_MODERN"].includes(theme)) {
+        return theme;
     }
-    document.body.dataset.theme = theme || "LIGHT_MODERN";
+    if (theme === "DARK_GRAY-TREBUCHET_MS" || theme === "DARK_GRAY-ARIAL_NARROW") {
+        return "DARK_MODERN";
+    }
+    return "LIGHT_MODERN";
+};
+
+var applySettingsTheme = function (theme) {
+    theme = normalizeSettingsTheme(theme);
+    var link = $("theme_stylesheet");
+    if (link) link.href = "./css/" + theme + ".css";
+    document.body.dataset.theme = theme;
 };
 
 var applySettingsAppearance = function () {
@@ -1161,7 +1170,12 @@ window.onhashchange = function () {
         hash = args.shift();
     }
 
-    section = $(hash + "_sec") || $("settings_sec");
+    // Only navigate to supported routes; preserve the historical #settings link.
+    var route = Array.from(menu.querySelectorAll("a[href]")).find(function (link) {
+        return link.hash === "#" + hash;
+    });
+    if (!route || !$(hash + "_sec")) hash = "settings";
+    section = $(hash + "_sec");
 
     if (!section.lng_loaded) {
         if (hash === "sieve") {
@@ -1542,7 +1556,7 @@ window.addEventListener(
                         e.preventDefault();
                         e = ["", "input,", "select,", "textarea"];
                         setDefault(
-                            e.join((location.hash || "#settings") + "_sec ")
+                            e.join((menu.active ? menu.active.hash : "#settings") + "_sec ")
                         );
                         e = "lime";
                     } else {
@@ -1564,6 +1578,9 @@ window.addEventListener(
                             ) || [],
                             fill_output
                         );
+                        applySettingsTheme($("hz_settingsCSS").value);
+                        document.body.dataset.density = $("hz_uiDensity").value;
+                        document.documentElement.style.setProperty("--accent", $("hz_uiAccent").value);
                     }, 0xf);
 
                     return;
@@ -1616,6 +1633,7 @@ window.addEventListener(
 
             Port.listen(null);
             cfg = d.cfg;
+            cfg.hz.settingsCSS = normalizeSettingsTheme(cfg.hz.settingsCSS);
             applySettingsTheme(cfg.hz.settingsCSS);
             applySettingsAppearance();
             load();
