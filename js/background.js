@@ -854,6 +854,15 @@ var applyPrefs = function (sentPrefs, callback) {
         sentPrefs = {};
     }
 
+    if (Object.prototype.hasOwnProperty.call(sentPrefs, "siteProfilesExpected")) {
+        if (!prefs_ || !prefs_.hz || JSON.stringify(normalizeSiteProfiles(prefs_.hz.siteProfiles)) !== JSON.stringify(sentPrefs.siteProfilesExpected)) {
+            callback({ok:false,error:"Profiles changed in another tab. Reload profiles and try again."});
+            return;
+        }
+        // Patch the current full hz record rather than rebuilding it from defaults.
+        sentPrefs = {hz:Object.assign({}, prefs_.hz, {siteProfiles:sentPrefs.hz.siteProfiles})};
+    }
+
     var pendingSieve;
     if (sentPrefs.sieve) {
         try {
@@ -1289,6 +1298,38 @@ var onMessage = function (ev, origin, postMessage) {
                 e.postMessage(this.responseText);
             };
             lxhr.send(null);
+            break;
+
+        case "site_profiles_get":
+        case "site_profiles_save":
+            if (!e || !e.origin || e.origin.split(/[?#]/)[0] !== chrome.runtime.getURL("options.html")) {
+                if (e) e.postMessage({ok:false,error:"Site profiles are available only in extension settings."});
+                break;
+            }
+            var currentProfiles = normalizeSiteProfiles(prefs_.hz.siteProfiles);
+            if (msg.cmd === "site_profiles_get") {
+                e.postMessage({ok:true,profiles:currentProfiles});
+                break;
+            }
+            // Compare against the loaded list so another settings tab cannot
+            // silently overwrite a newer edit. Validation precedes persistence.
+            if (!Array.isArray(msg.profiles) || msg.profiles.length > 200 ||
+                JSON.stringify(normalizeSiteProfiles(msg.profiles)) !== JSON.stringify(msg.profiles)) {
+                e.postMessage({ok:false,error:"Invalid site profile list."});
+                break;
+            }
+            if (JSON.stringify(msg.previous) !== JSON.stringify(currentProfiles)) {
+                e.postMessage({ok:false,error:"Profiles changed in another tab. Reload profiles and try again."});
+                break;
+            }
+            // Serialize the comparison and write with ordinary preference saves.
+            updatePrefs({hz:{siteProfiles:msg.profiles},siteProfilesExpected:msg.previous}, function (result) {
+                if (result && result.ok === false) {
+                    e.postMessage(result);
+                    return;
+                }
+                e.postMessage({ok:true,profiles:normalizeSiteProfiles(prefs_.hz.siteProfiles)});
+            });
             break;
 
         case "savePrefs":
