@@ -150,10 +150,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 const data=await browser.storage.local.get(['hz']);
                 const hz=JSON.parse(data.hz);
                 Object.assign(hz,{delay:100,popupLayout:'gallery',mediaVolume:0});
-                const sieve={CI_Stream:{link:'(127[.]0[.]0[.]1:[0-9]+/(?:hls|dash)/video[.](?:m3u8|mpd))
-        server.shutdown()
-        server.server_close()
-,to:'$1'}};
+                const sieve={CI_Stream:{link:"(127[.]0[.]0[.]1:[0-9]+/(?:hls|dash)/video[.](?:m3u8|mpd))$",to:"$1"}};
                 browser.runtime.sendMessage({cmd:'savePrefs',prefs:{hz,sieve}}).catch(()=>{});
                 for(let i=0;i<100;i++){
                     const current=await browser.storage.local.get(['sieve','hz']);
