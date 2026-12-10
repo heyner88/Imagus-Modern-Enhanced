@@ -1,4 +1,5 @@
 """Qualification-only extension page; production manifest remains unchanged."""
+import json
 import functools
 import http.server
 import subprocess
@@ -37,7 +38,13 @@ with tempfile.TemporaryDirectory() as tmp:
     xpi = pathlib.Path(tmp) / "qualification.xpi"
     with zipfile.ZipFile(sys.argv[1]) as source, zipfile.ZipFile(xpi, "w", zipfile.ZIP_DEFLATED) as target:
         for item in source.infolist():
-            target.writestr(item, source.read(item))
+            if item.filename == "manifest.json":
+                manifest = json.loads(source.read(item))
+                # Qualification-only: allow locally generated media workers, not remote scripts.
+                manifest["content_security_policy"] = "script-src 'self'; object-src 'self'; worker-src 'self' blob:; media-src 'self' blob: http://127.0.0.1:*"
+                target.writestr(item, json.dumps(manifest))
+            else:
+                target.writestr(item, source.read(item))
         target.writestr("videojs-qualification.html", """<!doctype html>
 <meta charset="utf-8"><title>Managed player qualification</title>
 <link rel="stylesheet" href="vendor/videojs/video-js.min.css">
@@ -82,6 +89,9 @@ with tempfile.TemporaryDirectory() as tmp:
             url = f"http://127.0.0.1:{server.server_port}/{protocol}/video.{suffix}"
             driver.execute_script("""
                 window.playFailure=null;
+                window.policyViolations=[];
+                document.addEventListener("securitypolicyviolation", e=>window.policyViolations.push({directive:e.effectiveDirective,blocked:e.blockedURI}));
+                videojs.log.level("debug");
                 window.fixture = ImagusManagedVideo.create(document.getElementById('host'), arguments[0], {volume:0});
                 if (!fixture) throw Error('Managed adapter failed to create player');
                 fixture.player.muted(true);
@@ -102,7 +112,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         playFailure:window.playFailure,source:p.currentSource(),
                         nativeError:v&&v.error&&v.error.message,
                         h264:MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'),
-                        buffered:p.bufferedEnd()};
+                        buffered:p.bufferedEnd(),policyViolations:window.policyViolations,logs:videojs.log.history().slice(-20).map(a=>Array.from(a,String))};
                 """), flush=True)
                 raise
             before = driver.execute_script("""
