@@ -5,6 +5,8 @@ on:
       - 'ci/vendor-videojs.sh'
       - 'ci/package-videojs-candidate.sh'
       - 'tests/videojs-packaging.test.js'
+      - 'ci/videojs_firefox.py'
+      - 'includes/managed-video.js'
       - '.github/workflows/videojs-bundle-qualification.yml'
   workflow_dispatch:
 permissions:
@@ -12,7 +14,7 @@ permissions:
 jobs:
   qualify:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,6 +27,7 @@ jobs:
           npm view video.js@8.24.1 dist --json --registry=https://registry.npmjs.org > "$RUNNER_TEMP/videojs-dist.json"
           node -e 'const d=require(process.argv[1]);if(d.tarball!=="https://registry.npmjs.org/video.js/-/video.js-8.24.1.tgz"||!/^sha512-[A-Za-z0-9+/]{86}==$/.test(d.integrity))process.exit(1);console.log("Upstream reported integrity: "+d.integrity)' "$RUNNER_TEMP/videojs-dist.json"
           integrity="$(node -p 'require(process.argv[1]).integrity' "$RUNNER_TEMP/videojs-dist.json")"
+          test "$integrity" = "$(bash ci/vendor-videojs.sh --print-integrity)"
           echo "VIDEOJS_EXPECTED_INTEGRITY=$integrity" >> "$GITHUB_ENV"
       - name: Run packaging regression
         run: node tests/videojs-packaging.test.js
@@ -40,6 +43,13 @@ jobs:
           test "$(cat VERSION)" = "8.24.1"
           test "$(cat UPSTREAM-INTEGRITY)" = "$VIDEOJS_EXPECTED_INTEGRITY"
           node --check video.min.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: browser-actions/setup-firefox@v1
+      - run: python -m pip install selenium==4.29.0
+      - name: Load bundled player in real Firefox
+        run: python ci/videojs_firefox.py dist/imagus-videojs-candidate.zip
       - uses: actions/upload-artifact@v4
         with:
           name: videojs-qualification-evidence
