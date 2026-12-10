@@ -1408,6 +1408,41 @@ function colorWithAlpha(value, alpha, fallback) {
             // Its initial reset must leave that in-flight request scheduled.
             PVI.reset(false, true);
         },
+        // The existing stack remains authoritative; no media URLs are copied.
+        galleryState: function () {
+            var album = PVI.TRG && PVI.TRG.IMGS_album && PVI.stack[PVI.TRG.IMGS_album];
+            if (!Array.isArray(album) || album.length < 3 ||
+                !Number.isInteger(album[0]) || album[0] < 1 || album[0] >= album.length) return null;
+            var count = album.length - 1, index = album[0], cycle = !!cfg.hz.pileCycle;
+            return {index:index,count:count,canPrevious:cycle || index > 1,
+                canNext:cycle || index < count,cycle:cycle};
+        },
+        clearGalleryControls: function () {
+            if (PVI.CTL_GALLERY) {
+                PVI.CTL_GALLERY.style.setProperty("display","none","important");
+                PVI.CTL_GALLERY.textContent = "";
+                PVI.CTL_GALLERY.removeAttribute("aria-label");
+            }
+        },
+        updateGalleryControls: function (state) {
+            if (!PVI.CTL_GALLERY) return;
+            if (cfg.hz.popupLayout !== "gallery" || !state) {
+                PVI.clearGalleryControls();
+                return;
+            }
+            PVI.CTL_GALLERY.textContent = state.index + " / " + state.count;
+            PVI.CTL_GALLERY.setAttribute("aria-label","Gallery item " + state.index + " of " + state.count);
+            PVI.CTL_GALLERY.style.setProperty("display","inline-block","important");
+            ["prev","next"].forEach(function (action) {
+                var button = PVI.CTL.querySelector('button[data-action="' + action + '"]');
+                var enabled = action === "prev" ? state.canPrevious : state.canNext;
+                if (!button) return;
+                button.disabled = !enabled;
+                button.setAttribute("aria-disabled",String(!enabled));
+                button.style.setProperty("opacity",enabled ? "1" : ".4","important");
+                button.style.setProperty("cursor",enabled ? "pointer" : "default","important");
+            });
+        },
         createPopupControls: function () {
             if (PVI.CTL) {
                 return;
@@ -1468,6 +1503,16 @@ function colorWithAlpha(value, alpha, fallback) {
                 "display:none !important; max-width:220px !important; margin-right:auto !important; overflow:hidden !important; text-overflow:ellipsis !important; white-space:nowrap !important; padding:4px 7px !important; border-radius:6px !important; background:rgba(15,23,42,.78) !important; color:#fff !important; font:11px/1.2 system-ui,sans-serif !important;";
             info.IMGS_ = true;
             ctl.insertBefore(info, ctl.firstChild);
+
+            var galleryCounter = doc.createElement("span");
+            galleryCounter.className = "imagus-gallery-counter";
+            galleryCounter.IMGS_ = true;
+            galleryCounter.setAttribute("role","status");
+            galleryCounter.setAttribute("aria-live","polite");
+            galleryCounter.style.cssText =
+                "display:none !important; flex:0 0 auto !important; margin-right:auto !important; padding:5px 8px !important; border-radius:6px !important; background:rgba(15,23,42,.88) !important; color:#fff !important; font:600 12px/1.2 system-ui,sans-serif !important; font-variant-numeric:tabular-nums !important; white-space:nowrap !important; pointer-events:none !important;";
+            ctl.insertBefore(galleryCounter,ctl.firstChild);
+            PVI.CTL_GALLERY = galleryCounter;
 
             ctl.onmousedown = function (e) {
                 PVI._toolbarPointerDown = true;
@@ -1530,7 +1575,7 @@ function colorWithAlpha(value, alpha, fallback) {
         updatePopupControls: function () {
             var layout = cfg.hz.popupLayout || "minimal",
                 buttons,
-                album,
+                gallery,
                 isAlbum,
                 i,
                 src,
@@ -1569,8 +1614,9 @@ function colorWithAlpha(value, alpha, fallback) {
                     }),
                 toolbarStyle = cfg.hz.toolbarStyle || "icon-text";
 
-            album = PVI.TRG && PVI.TRG.IMGS_album && PVI.stack[PVI.TRG.IMGS_album];
-            isAlbum = !!(album && album.length > 2);
+            gallery = PVI.galleryState();
+            isAlbum = !!gallery;
+            PVI.updateGalleryControls(gallery);
 
             for (i = 0; i < buttons.length; ++i) {
                 var action = buttons[i].getAttribute("data-action"),
@@ -1600,6 +1646,12 @@ function colorWithAlpha(value, alpha, fallback) {
                 var visible = order >= 0;
                 if (action === "prev" || action === "next") {
                     visible = visible && layout === "gallery" && isAlbum;
+                    if (!visible) {
+                        buttons[i].disabled = false;
+                        buttons[i].removeAttribute("aria-disabled");
+                        buttons[i].style.removeProperty("opacity");
+                        buttons[i].style.setProperty("cursor","pointer","important");
+                    }
                 } else if (
                     action === "zoomOut" ||
                     action === "fit" ||
@@ -4158,6 +4210,11 @@ function colorWithAlpha(value, alpha, fallback) {
 
             PVI.CAP.style.display = "none";
             PVI.CAP.firstChild.textContent = idx + " / " + (album.length - 1);
+            // Synchronize before media loading; existing caption and navigation
+            // behavior remain unchanged in every other popup layout.
+            if (!PVI.iFrame && cfg.hz.popupLayout === "gallery") {
+                PVI.updateGalleryControls(PVI.galleryState());
+            }
 
             if (cfg.hz.capText) {
                 PVI.prepareCaption(PVI.TRG, album[idx][1]);
@@ -5043,6 +5100,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (PVI.CTL) {
                 PVI.CTL.style.setProperty("display", "none", "important");
             }
+            PVI.clearGalleryControls();
             PVI.DIV.style.width = PVI.DIV.style.height = "0";
 
             PVI.CNT.removeAttribute("src");
