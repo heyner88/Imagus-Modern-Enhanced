@@ -99,3 +99,21 @@ PVI.setActionsExpanded(false);
 assert.equal(PVI.CTL_ACTIONS.style.values.display,"none");
 assert.equal(PVI.CTL_ACTION_TOGGLE.attributes["aria-expanded"],"false");
 console.log("PASS: compact standalone media dock and action menu visibility");
+
+const pinStart=source.indexOf("        canSnapshotImage: function ()"),pinEnd=source.indexOf("        createPinnedCard: function ()",pinStart);
+vm.runInContext("Object.assign(PVI,({"+source.slice(pinStart,pinEnd)+"}));",ctx);
+PVI.CNT=PVI.IMG={localName:"img",complete:true,naturalWidth:320,src:"https://example.com/image.jpg"};
+assert.equal(PVI.canSnapshotImage(),true);
+for(const src of ["blob:https://example.com/id","data:image/png;base64,abc","https://example.com/video.mp4","https://example.com/video.webm"]){
+    PVI.IMG.src=src;
+    assert.equal(PVI.canSnapshotImage(),false);
+}
+PVI.IMG.src="https://example.com/image.jpg";
+PVI.IMG.naturalWidth=0;
+assert.equal(PVI.canSnapshotImage(),false);
+PVI.IMG.naturalWidth=320;
+PVI.VID={localName:"video",src:"blob:https://example.com/live",style:{display:"block"}};
+assert.equal(PVI.canSnapshotImage(),false);
+PVI.CNT=PVI.VID;
+assert.equal(PVI.canSnapshotImage(),false);
+console.log("PASS: live and non-reloadable media excluded from image snapshots");
