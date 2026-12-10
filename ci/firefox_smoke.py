@@ -566,7 +566,7 @@ try:
                 const hz=JSON.parse(data.hz);
                 Object.assign(hz,{popupLayout:"gallery",pileCycle:false,placement:2,delay:100,capText:true});
                 const sieve={CI_Gallery:{link:"127[.]0[.]0[.]1:[0-9]+/ci-gallery-album$",url:"$&",
-                    res:":\\nreturn [1,2,3].map(n=>[location.origin+'/gallery-'+n+'.jpg','Fixture '+n]);"},CI_Video:{link:"(127[.]0[.]0[.]1:[0-9]+/)ci-video$",to:"$1fixture.webm"}};
+                    res:":\\nreturn [1,2,3].map(n=>[location.origin+'/gallery-'+n+'.jpg','Fixture '+n]);"},CI_Video:{link:"(127[.]0[.]0[.]1:[0-9]+/)ci-video$",to:"$1fixture.webm"},CI_Image:{link:"(127[.]0[.]0[.]1:[0-9]+/)original[.]jpg$",to:"$1original.jpg"}};
                 browser.runtime.sendMessage({cmd:"savePrefs",prefs:{hz,sieve}}).catch(()=>{});
                 for(let i=0;i<100;i++){
                     const current=await browser.storage.local.get(["hz","sieve"]);
@@ -646,6 +646,13 @@ try:
         video=WebDriverWait(driver,20).until(lambda d:d.execute_script("return Array.from(document.querySelectorAll('video')).find(v=>v.src.endsWith('/fixture.webm')&&v.readyState>=2&&v.checkVisibility())"))
         toggle=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'button[aria-label="Media actions"]')))
         assert not driver.find_element(By.CSS_SELECTOR,".imagus-media-actions").is_displayed()
+        standalone=driver.execute_script("""const root=document.querySelector('.imagus-popup-controls');
+            const launcher=document.querySelector('.imagus-corner-actions button');
+            return {height:root.getBoundingClientRect().height, background:getComputedStyle(root).backgroundColor,
+                hit:getComputedStyle(root).pointerEvents, icon:!!launcher.querySelector('svg'),
+                shape:getComputedStyle(launcher).borderRadius};""")
+        assert standalone["height"]==0 and standalone["background"]=="rgba(0, 0, 0, 0)" and standalone["hit"]=="none",standalone
+        assert standalone["icon"] and standalone["shape"]=="50%",standalone
         ActionChains(driver).move_to_element(toggle).click().perform()
         pin=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]')))
         for action in ["zoomOut","zoomIn","fit","pan"]:
@@ -666,6 +673,17 @@ try:
         ActionChains(driver).move_to_element(driver.find_element(By.ID,"away")).perform()
         settings_wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR,'button[aria-label="Media actions"]')))
         report["checks"].append({"name":"video_collapsible_actions_and_live_player_pin","status":"passed"})
+        driver.get(f"http://127.0.0.1:{server.server_port}/index.html")
+        # The isolated Sieve set retains a dedicated direct image rule below.
+        ActionChains(driver).move_to_element(driver.find_element(By.CSS_SELECTOR,"#target img")).perform()
+        settings_wait.until(lambda d:d.execute_script(visible))
+        toggle=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'button[aria-label="Media actions"]')))
+        assert driver.execute_script("return document.querySelector('.imagus-popup-controls').getBoundingClientRect().height===0")
+        ActionChains(driver).move_to_element(toggle).click().perform()
+        settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="fit"]')))
+        assert driver.execute_script("return getComputedStyle(document.querySelector('.imagus-media-actions')).display==='grid'")
+        report["checks"].append({"name":"standalone_image_footerless_corner_actions","status":"passed"})
+
 
         print("Recovery qualification:",json.dumps(report["checks"]),flush=True)
 
