@@ -382,6 +382,7 @@ function colorWithAlpha(value, alpha, fallback) {
             return;
         }
         if (PVI._actionsExpanded) PVI.setActionsExpanded(false);
+        if (PVI._managedVideo && PVI._managedVideo.element.contains(e.target)) return;
         if (PVI.state === 4 && PVI.CNT === PVI.VID && e.target === PVI.VID) return;
         if (
             e.target &&
@@ -2124,6 +2125,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 buttons[i].style.order = order < 0 ? "999" : String(order);
 
                 var visible = order >= 0;
+                if (PVI._managedVideo && /^(?:pin|download|fullscreen)$/.test(action)) visible = false;
                 if (action === "prev" || action === "next") {
                     visible = visible && layout === "gallery" && isAlbum;
                     if (!visible) {
@@ -2212,6 +2214,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
+            if (PVI._managedVideo) return; // Independent streaming pins are a later milestone.
             // Transfer eligible video immediately on the user gesture; do not
             // rely on hover movement events from the native video controls.
             if (!PVI.pinned && PVI.canDetachVideo() && PVI.createPinnedCard()) {
@@ -4904,6 +4907,58 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI._preload(album[idx + i * s][0]);
             }
         },
+        releaseManagedVideo: function () {
+            var active = PVI._managedVideo;
+            if (!active) return;
+            PVI._managedVideo = null;
+            if (PVI.CNT === active.element) PVI.CNT = PVI.IMG;
+            active.dispose();
+        },
+        startManagedVideo: function (src) {
+            var api = typeof ImagusManagedVideo !== "undefined" && ImagusManagedVideo;
+            if (!api || !api.sourceDescriptor(src)) return false;
+            PVI.releaseManagedVideo();
+            PVI.VID.removeAttribute("src");
+            PVI.VID.load();
+            PVI.VID.style.display = PVI.IMG.style.display = "none";
+            PVI.show("load");
+            var target = PVI.TRG, active;
+            try {
+                active = api.create(PVI.DIV, src, {volume:cfg.hz.mediaVolume/100});
+                if (!active) { PVI.show("R_load"); return true; }
+                PVI._managedVideo = active;
+                var shell = active.element, player = active.player;
+                shell.src = src;
+                shell.IMGS_ = true;
+                shell.style.cssText = "position:relative;width:100%;height:100%;display:none;";
+                PVI.CNT = shell;
+                function current() {
+                    return PVI._managedVideo === active && PVI.TRG === target && PVI.fireHide;
+                }
+                function fail() {
+                    if (!current()) return;
+                    PVI.releaseManagedVideo();
+                    PVI.show("R_load");
+                }
+                player.on("error", fail);
+                player.one("loadeddata", function () {
+                    if (!current()) return;
+                    shell.naturalWidth = player.videoWidth();
+                    shell.naturalHeight = player.videoHeight();
+                    if (!shell.naturalWidth || !shell.naturalHeight) { fail(); return; }
+                    clearTimeout(PVI.timers.onReady);
+                    PVI.assign_src();
+                    var playing = player.play();
+                    if (playing && playing.catch) playing.catch(function () {});
+                });
+                PVI.timers.onReady = setTimeout(fail, 30000);
+                return true;
+            } catch (_) {
+                PVI.releaseManagedVideo();
+                PVI.show("R_load");
+                return true;
+            }
+        },
         set: function (src) {
             var i, src_left, src_HD;
 
@@ -4987,6 +5042,10 @@ function colorWithAlpha(value, alpha, fallback) {
             } else {
                 delete PVI.TRG.IMGS_SVG;
             }
+
+            if (PVI._managedVideo && PVI.CNT.src === src && PVI.state === 4) return;
+            PVI.releaseManagedVideo();
+            if (PVI.startManagedVideo(src)) return;
 
             if (src === PVI.CNT.src) {
                 PVI.checkContentRediness(src);
@@ -5772,6 +5831,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (PVI.CTL && PVI.CTL.parentNode !== PVI.DIV) PVI.DIV.appendChild(PVI.CTL);
             PVI.DIV.style.width = PVI.DIV.style.height = "0";
 
+            PVI.releaseManagedVideo();
             PVI.CNT.removeAttribute("src");
 
             if (PVI.CNT === PVI.VID) {
