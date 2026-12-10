@@ -1,25 +1,60 @@
 """Qualification-only extension page; production manifest remains unchanged."""
+import json
+import functools
+import http.server
+import subprocess
+import threading
 import pathlib
 import sys
 import tempfile
 import zipfile
 from selenium import webdriver
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.support.ui import WebDriverWait
 
 with tempfile.TemporaryDirectory() as tmp:
+    media = pathlib.Path(tmp) / "media"
+    media.mkdir()
+    for protocol in ("hls", "dash"):
+        folder = media / protocol
+        folder.mkdir()
+        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+               "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25",
+               "-t", "20", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+               "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-an"]
+        if protocol == "hls":
+            cmd += ["-f", "hls", "-hls_time", "2", "-hls_playlist_type", "vod",
+                    "-hls_segment_type", "fmp4", "-hls_segment_filename", str(folder / "segment%03d.m4s"), str(folder / "video.m3u8")]
+        else:
+            cmd += ["-f", "dash", "-seg_duration", "2", str(folder / "video.mpd")]
+        subprocess.run(cmd, check=True)
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def end_headers(self):
+            self.send_header("Access-Control-Allow-Origin", "*")
+            super().end_headers()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(media)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     xpi = pathlib.Path(tmp) / "qualification.xpi"
     with zipfile.ZipFile(sys.argv[1]) as source, zipfile.ZipFile(xpi, "w", zipfile.ZIP_DEFLATED) as target:
         for item in source.infolist():
-            target.writestr(item, source.read(item))
+            if item.filename == "manifest.json":
+                manifest = json.loads(source.read(item))
+                # Qualification-only: allow locally generated media workers, not remote scripts.
+                manifest["content_security_policy"] = "script-src 'self'; object-src 'self'; worker-src 'self' blob:; media-src 'self' blob: http://127.0.0.1:*"
+                target.writestr(item, json.dumps(manifest))
+            else:
+                target.writestr(item, source.read(item))
         target.writestr("videojs-qualification.html", """<!doctype html>
 <meta charset="utf-8"><title>Managed player qualification</title>
 <link rel="stylesheet" href="vendor/videojs/video-js.min.css">
-<div id="host"></div><div id="card"></div>
+<div id="host" style="width:320px;height:180px"></div><div id="card" style="width:320px;height:180px"></div>
 <script src="vendor/videojs/video.min.js"></script>
 <script src="includes/managed-video.js"></script>""")
     options = webdriver.FirefoxOptions()
     options.add_argument("-headless")
+    options.set_preference("media.autoplay.default", 0)
+    options.set_preference("media.autoplay.blocking_policy", 0)
     driver = webdriver.Firefox(options=options, service=Service(service_args=["--allow-system-access"]))
     try:
         addon = driver.install_addon(str(xpi), temporary=True)
@@ -50,5 +85,56 @@ with tempfile.TemporaryDirectory() as tmp:
         assert result == dict(version="8.24.1", controls=True, css=True, moved=True, disposed=True, removed=True,
                               hls="application/x-mpegURL", dash="application/dash+xml"), result
         print("PASS: local Video.js loads under extension CSP; real player controls, relocation and disposal", result)
+        for protocol, suffix in (("hls", "m3u8"), ("dash", "mpd")):
+            url = f"http://127.0.0.1:{server.server_port}/{protocol}/video.{suffix}"
+            driver.execute_script("""
+                window.playFailure=null;
+                window.policyViolations=[];
+                document.addEventListener("securitypolicyviolation", e=>window.policyViolations.push({directive:e.effectiveDirective,blocked:e.blockedURI}));
+                videojs.log.level("debug");
+                window.fixture = ImagusManagedVideo.create(document.getElementById('host'), arguments[0], {volume:0});
+                if (!fixture) throw Error('Managed adapter failed to create player');
+                fixture.player.muted(true);
+                fixture.player.ready(()=>fixture.player.play().catch(e=>window.playFailure=String(e)));
+            """, url)
+            wait = WebDriverWait(driver, 30)
+            try:
+                wait.until(lambda d: d.execute_script("""
+                    const p=fixture.player;
+                    if(p.error()) throw Error(JSON.stringify(p.error()));
+                    return p.currentTime()>0.5 && p.videoWidth()>0 && !p.paused();
+                """))
+            except TimeoutException:
+                print("Streaming startup state:", driver.execute_script("""
+                    const p=fixture.player,v=fixture.element.querySelector('video');
+                    return {time:p.currentTime(),width:p.videoWidth(),paused:p.paused(),
+                        ready:p.readyState(),network:p.networkState(),error:p.error(),
+                        playFailure:window.playFailure,source:p.currentSource(),
+                        nativeError:v&&v.error&&v.error.message,
+                        h264:MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'),
+                        buffered:p.bufferedEnd(),policyViolations:window.policyViolations,logs:videojs.log.history().slice(-20).map(a=>Array.from(a,String))};
+                """), flush=True)
+                raise
+            before = driver.execute_script("""
+                const p=fixture.player, t=p.currentTime();
+                window.originalPlayer=p;
+                if(!fixture.moveTo(document.getElementById('card'))) throw Error('Move failed');
+                return t;
+            """)
+            wait.until(lambda d: d.execute_script("""
+                const p=fixture.player;
+                if(p.error()) throw Error(JSON.stringify(p.error()));
+                return p===originalPlayer && !p.paused() && p.currentTime()>arguments[0]+0.7;
+            """, before))
+            result = driver.execute_script("""
+                const f=fixture,p=f.player,element=f.element;
+                const state={same:p===originalPlayer,inside:element.parentNode===document.getElementById('card'),width:p.videoWidth()};
+                f.dispose();f.dispose();
+                return {...state,disposed:p.isDisposed(),removed:!element.isConnected};
+            """)
+            assert result["same"] and result["inside"] and result["width"]>0 and result["disposed"] and result["removed"], result
+            print("PASS: active", protocol, "stream decoding, relocation and disposal", result)
     finally:
         driver.quit()
+        server.shutdown()
+        server.server_close()
