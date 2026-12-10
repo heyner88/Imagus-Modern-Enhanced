@@ -566,7 +566,7 @@ try:
                 const hz=JSON.parse(data.hz);
                 Object.assign(hz,{popupLayout:"gallery",pileCycle:false,placement:2,delay:100,capText:true});
                 const sieve={CI_Gallery:{link:"127[.]0[.]0[.]1:[0-9]+/ci-gallery-album$",url:"$&",
-                    res:":\\nreturn [1,2,3].map(n=>[location.origin+'/gallery-'+n+'.jpg','Fixture '+n]);"},CI_Video:{link:"127[.]0[.]0[.]1:[0-9]+/ci-video$",to:"fixture.webm"}};
+                    res:":\\nreturn [1,2,3].map(n=>[location.origin+'/gallery-'+n+'.jpg','Fixture '+n]);"},CI_Video:{link:"(127[.]0[.]0[.]1:[0-9]+/)ci-video$",to:"$1fixture.webm"}};
                 browser.runtime.sendMessage({cmd:"savePrefs",prefs:{hz,sieve}}).catch(()=>{});
                 for(let i=0;i<100;i++){
                     const current=await browser.storage.local.get(["hz","sieve"]);
