@@ -4924,14 +4924,18 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.show("load");
             var target = PVI.TRG, active;
             try {
-                active = api.create(PVI.DIV, src, {volume:cfg.hz.mediaVolume/100});
-                if (!active) { PVI.show("R_load"); return true; }
-                PVI._managedVideo = active;
-                var shell = active.element, player = active.player;
-                shell.src = src;
-                shell.IMGS_ = true;
-                shell.style.cssText = "position:relative;width:100%;height:100%;display:none;";
-                PVI.CNT = shell;
+                var shell=doc.createElement("div"), frame=doc.createElement("iframe");
+                var frameURL=browser.runtime.getURL("managed-player.html");
+                var origin=new URL(frameURL).origin;
+                var token=Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+                var disposed=false;
+                shell.className="imagus-managed-video";
+                shell.src=src;
+                shell.IMGS_=true;
+                shell.style.cssText="position:relative;width:100%;height:100%;display:none;";
+                frame.style.cssText="display:block;border:0;width:100%;height:100%;";
+                frame.setAttribute("allow","autoplay; fullscreen");
+                frame.title="Imagus streaming player";
                 function current() {
                     return PVI._managedVideo === active && PVI.TRG === target && PVI.fireHide;
                 }
@@ -4940,25 +4944,33 @@ function colorWithAlpha(value, alpha, fallback) {
                     PVI.releaseManagedVideo();
                     PVI.show("R_load");
                 }
-                player.on("error", fail);
-                player.one("loadeddata", function () {
-                    if (!current()) return;
-                    shell.naturalWidth = player.videoWidth();
-                    shell.naturalHeight = player.videoHeight();
-                    if (!shell.naturalWidth || !shell.naturalHeight) { fail(); return; }
-                    clearTimeout(PVI.timers.onReady);
-                    PVI.assign_src();
-                });
-                // Start buffering/playback without waiting for loadeddata in a hidden popup.
-                player.preload("auto");
-                if (cfg.hz.mediaVolume === 0) player.muted(true);
-                player.ready(function () {
-                    if (!current()) return;
-                    var playing = player.play();
-                    if (playing && playing.catch) playing.catch(function (error) {
-                        if (current()) console.warn("Imagus managed playback:", error);
-                    });
-                });
+                function receive(e) {
+                    var d=e.data;
+                    if(!current() || e.source!==frame.contentWindow || e.origin!==origin ||
+                       !d || d.token!==token) return;
+                    if(d.imagusStream==="error") {fail();return;}
+                    if(d.imagusStream==="ready") {
+                        if(!Number.isFinite(d.width)||!Number.isFinite(d.height)||d.width<=0||d.height<=0){fail();return;}
+                        shell.naturalWidth=d.width;shell.naturalHeight=d.height;
+                        clearTimeout(PVI.timers.onReady);
+                        PVI.assign_src();
+                    }
+                }
+                active={element:shell,dispose:function(){
+                    if(disposed)return;
+                    disposed=true;
+                    win.removeEventListener("message",receive);
+                    shell.remove();
+                }};
+                PVI._managedVideo=active;
+                PVI.CNT=shell;
+                win.addEventListener("message",receive);
+                frame.addEventListener("load",function(){
+                    if(current())frame.contentWindow.postMessage({imagusStream:"init",token:token,src:src,volume:cfg.hz.mediaVolume/100},origin);
+                },{once:true});
+                frame.src=frameURL;
+                shell.appendChild(frame);
+                PVI.DIV.appendChild(shell);
                 PVI.timers.onReady = setTimeout(fail, 30000);
                 return true;
             } catch (_) {
