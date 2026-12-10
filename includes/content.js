@@ -4926,9 +4926,11 @@ function colorWithAlpha(value, alpha, fallback) {
             try {
                 var shell=doc.createElement("div"), frame=doc.createElement("iframe");
                 var frameURL=browser.runtime.getURL("managed-player.html");
-                var origin=new URL(frameURL).origin;
+                var origin=frameURL.slice(0,frameURL.lastIndexOf('/'));
+                var ticketKey;
                 var token=Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
                 var disposed=false;
+                ticketKey="imagus_stream_ticket_"+token;
                 shell.className="imagus-managed-video";
                 shell.src=src;
                 shell.IMGS_=true;
@@ -4961,16 +4963,19 @@ function colorWithAlpha(value, alpha, fallback) {
                     disposed=true;
                     win.removeEventListener("message",receive);
                     shell.remove();
+                    browser.storage.local.remove(ticketKey).catch(function(){});
                 }};
                 PVI._managedVideo=active;
                 PVI.CNT=shell;
                 win.addEventListener("message",receive);
-                frame.addEventListener("load",function(){
-                    if(current())frame.contentWindow.postMessage({imagusStream:"init",token:token,src:src,volume:cfg.hz.mediaVolume/100},origin);
-                },{once:true});
-                frame.src=frameURL;
-                shell.appendChild(frame);
-                PVI.DIV.appendChild(shell);
+                var ticket={};
+                ticket[ticketKey]={src:src,volume:cfg.hz.mediaVolume/100,origin:win.location.origin};
+                browser.storage.local.set(ticket).then(function(){
+                    if(!current()){browser.storage.local.remove(ticketKey).catch(function(){});return;}
+                    frame.src=frameURL+"#"+token;
+                    shell.appendChild(frame);
+                    PVI.DIV.appendChild(shell);
+                },fail);
                 PVI.timers.onReady = setTimeout(fail, 30000);
                 return true;
             } catch (_) {
