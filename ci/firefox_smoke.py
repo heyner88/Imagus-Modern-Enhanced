@@ -686,6 +686,13 @@ try:
         pin=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]')))
         for action in ["zoomOut","zoomIn","fit","pan"]:
             assert not driver.find_element(By.CSS_SELECTOR,'.imagus-media-actions button[data-action="'+action+'"]').is_displayed(),action
+        # Native video pointer interaction must reach the actual media, not an overlay.
+        assert driver.execute_script("""const v=arguments[0],r=v.getBoundingClientRect();
+            const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            return (hit===v || v.contains(hit)) && getComputedStyle(v).pointerEvents==='auto'
+                && getComputedStyle(v).cursor!=='move' && getComputedStyle(v).cursor!=='crosshair';""",video)
+        # The independent native pin is exercised below; live managed pin chrome
+        # requires a separate streaming fixture.
         driver.execute_script("arguments[0].dataset.ciPlayer='original';",video)
         ActionChains(driver).move_to_element(pin).click().perform()
         # Independent card must exist immediately, before any mouse movement.
