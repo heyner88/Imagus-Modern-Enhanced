@@ -2461,6 +2461,11 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.VID=PVI.CNT=replacement;
             PVI._pinVideoControls=null;
             card.insertBefore(video,card.firstChild);
+            // Native video controls establish their own stacking context in
+            // Firefox. Keep the entire player below the card's corner buttons.
+            video.style.setProperty("position","absolute","important");
+            video.style.setProperty("inset","0","important");
+            video.style.setProperty("z-index","0","important");
             video.controls=true;
             video.autoplay=false;
             // Some engines pause on reparenting. Restore intent, never create
@@ -2507,6 +2512,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 ++PVI.pinZ +
                 " !important; overflow:hidden !important; box-sizing:border-box !important; background:#111827 !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:8px !important; box-shadow:0 12px 36px rgba(15,23,42,.28) !important; cursor:move !important; pointer-events:auto !important;";
 
+            card.style.setProperty("isolation","isolate","important");
             if (!isVideo) image.addEventListener("error",function () { PVI.removePinnedCard(card); },{once:true});
             if (!isVideo) {image.src = src; image.alt = "Pinned image";}
             image.draggable = false;
