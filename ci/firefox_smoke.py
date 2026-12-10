@@ -566,11 +566,11 @@ try:
                 const hz=JSON.parse(data.hz);
                 Object.assign(hz,{popupLayout:"gallery",pileCycle:false,placement:2,delay:100,capText:true});
                 const sieve={CI_Gallery:{link:"127[.]0[.]0[.]1:[0-9]+/ci-gallery-album$",url:"$&",
-                    res:":\\nreturn [1,2,3].map(n=>[location.origin+'/gallery-'+n+'.jpg','Fixture '+n]);"}};
+                    res:":\\nreturn [1,2,3].map(n=>[location.origin+'/gallery-'+n+'.jpg','Fixture '+n]);"},CI_Video:{link:"127[.]0[.]0[.]1:[0-9]+/ci-video$",to:"fixture.webm"}};
                 browser.runtime.sendMessage({cmd:"savePrefs",prefs:{hz,sieve}}).catch(()=>{});
                 for(let i=0;i<100;i++){
                     const current=await browser.storage.local.get(["hz","sieve"]);
-                    if(JSON.parse(current.hz).popupLayout==="gallery" && JSON.parse(current.sieve).CI_Gallery)return {ok:true};
+                    if(JSON.parse(current.hz).popupLayout==="gallery" && JSON.parse(current.sieve).CI_Gallery && JSON.parse(current.sieve).CI_Video)return {ok:true};
                     await new Promise(r=>setTimeout(r,100));
                 }
                 return {ok:false,error:"Gallery fixture did not persist"};
@@ -636,7 +636,7 @@ try:
         """)
         import base64
         (root / "fixture.webm").write_bytes(base64.b64decode(video_data.split(",",1)[1]))
-        (root / "video.html").write_text('<!doctype html><body style="padding:24px"><a id="video-target" href="fixture.webm">Video fixture</a><div id="away" style="position:fixed;right:0;top:0;width:16px;height:16px">Away</div></body>',encoding="utf-8")
+        (root / "video.html").write_text('<!doctype html><body style="padding:24px"><a id="video-target" href="ci-video"><img src="thumb.jpg" width="160" height="100" alt="Video fixture"></a><div id="away" style="position:fixed;right:0;top:0;width:16px;height:16px">Away</div></body>',encoding="utf-8")
         driver.set_window_size(1280,900)
         driver.get(f"http://127.0.0.1:{server.server_port}/video.html")
         ActionChains(driver).move_to_element(driver.find_element(By.ID,"video-target")).perform()
