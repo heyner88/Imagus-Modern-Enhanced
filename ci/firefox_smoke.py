@@ -682,6 +682,19 @@ try:
                 shape:getComputedStyle(launcher).borderRadius};""")
         assert standalone["height"]==0 and standalone["background"]=="rgba(0, 0, 0, 0)" and standalone["hit"]=="none",standalone
         assert standalone["icon"] and standalone["shape"]=="50%",standalone
+        # Check the playback surface with the menu closed: on a small player
+        # the expanded menu intentionally covers part of the video.
+        def video_hit(d):
+            return d.execute_script("""const v=arguments[0],r=v.getBoundingClientRect(),c=getComputedStyle(v);
+                const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+                return {ok:(hit===v || v.contains(hit)) && c.pointerEvents==='auto'
+                    && c.cursor!=='move' && c.cursor!=='crosshair',
+                    hit:hit?{tag:hit.tagName,cls:String(hit.className)}:null,
+                    pointer:c.pointerEvents,cursor:c.cursor,rect:[r.x,r.y,r.width,r.height]};""",video)
+        try:
+            settings_wait.until(lambda d:video_hit(d)["ok"])
+        except Exception:
+            raise AssertionError("Video playback hit diagnostics: "+json.dumps(video_hit(driver)))
         ActionChains(driver).move_to_element(toggle).click().perform()
         pin=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]')))
         for action in ["zoomOut","zoomIn","fit","pan"]:

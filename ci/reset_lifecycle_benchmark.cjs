@@ -18,8 +18,8 @@ assert(managedStart>=0&&managedEnd>managedStart);
 const active=new Map(), listeners=new Set();
 let serial=0,loads=0;
 const noop=()=>{};
-const el=()=>({style:{setProperty:noop},removeAttribute(k){delete this[k]},src:'fixture'});
-const PVI={DIV:el(),LDR:el(),VID:el(),IMG:el(),CTL:el(),CTL_GALLERY:el(),CTL_ACTIONS:el(),CTL_ACTION_TOGGLE:Object.assign(el(),{setAttribute(k,v){this[k]=v;}}),CTL_THUMBS:Object.assign(el(),{replaceChildren(){this.children=[];},children:[]}),anim:{},state:4,
+const el=()=>({style:{setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}},removeAttribute(k){delete this[k]},src:'fixture'});
+const PVI={DIV:el(),LDR:el(),VID:el(),IMG:el(),CTL:el(),CTL_VIDEO_CHROME:el(),CTL_GALLERY:el(),CTL_ACTIONS:el(),CTL_ACTION_TOGGLE:Object.assign(el(),{setAttribute(k,v){this[k]=v;}}),CTL_THUMBS:Object.assign(el(),{replaceChildren(){this.children=[];},children:[]}),anim:{},state:4,
  pinDragEnd:noop,HD_cursor:noop,scroller:noop,wheeler:()=>{},_throttled_m_move:()=>{},
  pinDragMove:()=>{},timers:{}};
 PVI.VID.load=()=>loads++;
@@ -39,6 +39,7 @@ for(let i=0;i<2000;i++){
  PVI.CTL_THUMBS.children=[{}];PVI._galleryThumbnailAlbum=[];PVI._galleryThumbnailAttempts=new Set(['fixture']);PVI._galleryThumbnailLoads=true;
  PVI.CTL_GALLERY.textContent='2 / 5';PVI.CTL_GALLERY['aria-label']='Gallery item 2 of 5';
  PVI.pinned=true;PVI._pinDragging=true;PVI._pinDrag={};
+ PVI.CTL_VIDEO_CHROME.style.setProperty('display','flex');PVI.DIV.style.setProperty('pointer-events','auto');
  for(const fn of [PVI.pinDragMove,PVI.pinDragEnd,PVI._throttled_m_move,PVI.wheeler]) listeners.add(fn);
  for(const name of ['preview','onReady','delayed_loader','anim_end','cursor_hide']) timer(name);
  const resolver=timer('resolver');
@@ -47,6 +48,7 @@ for(let i=0;i<2000;i++){
  assert.equal(PVI._managedVideo||null,null);assert.equal(managedDisposals,managedCases);
  assert.equal(PVI.state,1);assert.equal(PVI.node,null);assert.equal(PVI._pinDrag,null);
  assert.equal(PVI.pinned,false);assert.equal(PVI._pinDragging,false);
+ assert.equal(PVI.CTL_VIDEO_CHROME.style.display,'none');assert.equal(PVI.DIV.style['pointer-events'],undefined);
  assert.equal(PVI.CNT.src,undefined);assert.equal(PVI.DIV.style.display,'none');
  assert.equal(PVI.CTL.parentNode,PVI.DIV);assert.equal(PVI._actionsExpanded,false);assert.equal(PVI.CTL_ACTION_TOGGLE['aria-expanded'],'false');
  assert.equal(PVI.CTL_THUMBS.children.length,0);assert.equal(PVI._galleryThumbnailAlbum,null);assert.equal(PVI._galleryThumbnailAttempts,null);assert.equal(PVI._galleryThumbnailLoads,false);
