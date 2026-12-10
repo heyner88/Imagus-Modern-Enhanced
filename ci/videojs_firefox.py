@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
 <a id="dash" href="dash/video.mpd">DASH fixture</a><br><br>
 <a id="hint-hls" href="hls/stream?signature=a%2Fb">Marked HLS</a><br><br>
 <a id="hint-dash" href="dash/stream?signature=a%2Fb">Marked DASH</a>
+<br><br><a id="community" href="community-stream">Community DASH</a>
 <div id="away" style="position:fixed;bottom:10px;right:10px">Away</div></body>""")
     class Handler(http.server.SimpleHTTPRequestHandler):
         def end_headers(self):
@@ -159,7 +160,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 const sieve={
                     CI_Stream:{link:"(127[.]0[.]0[.]1:[0-9]+/(?:hls|dash)/video[.](?:m3u8|mpd))$",to:"$1"},
                     CI_HlsHint:{link:"(127[.]0[.]0[.]1:[0-9]+/hls/stream[?][^#]+)$",to:"$1#m3u8"},
-                    CI_DashHint:{link:"(127[.]0[.]0[.]1:[0-9]+/dash/stream[?][^#]+)$",to:"$1#mpd"}
+                    CI_DashHint:{link:"(127[.]0[.]0[.]1:[0-9]+/dash/stream[?][^#]+)$",to:"$1#mpd"},
+                    CI_Community:{link:"127[.]0[.]0[.]1:[0-9]+/community-stream$",loop:1,url:"data:,$0",
+                        res:":\\nthis.TRG.IMGS_ext_data=['//data:image/svg+xml,<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"1280\\" height=\\"720\\"></svg>', '<imagus-extension type=\\"videojs\\" url=\\"'+location.origin+'/dash/video.mpd\\"></imagus-extension>Community fixture'];return 'imagus://extension';"},
+                    "[Extension]":{link:"^imagus://extension",url:"data:,$0",res:":\\nthrow Error('Legacy player must not run for supported streaming fixture');"}
                 };
                 browser.runtime.sendMessage({cmd:'savePrefs',prefs:{hz,sieve}}).catch(()=>{});
                 for(let i=0;i<100;i++){
@@ -173,7 +177,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert saved, "Streaming fixture sieve was not saved"
         driver.get(f"http://127.0.0.1:{server.server_port}/hover.html")
         wait = WebDriverWait(driver, 35)
-        for protocol in ("hls", "dash", "hint-hls", "hint-dash"):
+        for protocol in ("hls", "dash", "hint-hls", "hint-dash", "community"):
             driver.execute_script("""
                 window.hoverPolicyViolations=[];
                 document.addEventListener('securitypolicyviolation',e=>window.hoverPolicyViolations.push({directive:e.effectiveDirective,blocked:e.blockedURI}));
