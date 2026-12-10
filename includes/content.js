@@ -1431,7 +1431,10 @@ function colorWithAlpha(value, alpha, fallback) {
             // The convex corridor covers direct travel between target, media
             // and controls without retaining unrelated bounding-box corners.
             var points = [];
-            [target,media,controls].forEach(function (r) {
+            var regions = [target,media,controls];
+            if (PVI.CTL_ACTION_WRAP) regions.push(PVI.CTL_ACTION_WRAP.getBoundingClientRect());
+            if (PVI._actionsExpanded && PVI.CTL_ACTIONS) regions.push(PVI.CTL_ACTIONS.getBoundingClientRect());
+            regions.forEach(function (r) {
                 if (r.right <= r.left || r.bottom <= r.top) return;
                 points.push([r.left-8,r.top-8],[r.right+8,r.top-8],
                     [r.right+8,r.bottom+8],[r.left-8,r.bottom+8]);
@@ -1457,7 +1460,7 @@ function colorWithAlpha(value, alpha, fallback) {
             // A viewport-based width keeps controls stationary as media sizes
             // change. Normal fit reserves the footer area below the media.
             var panelWidth = Math.max(1,Math.min(900,viewportWidth-12));
-            var panelHeight = Math.min(compact ? 42 : 94,Math.max(36,viewportHeight-24));
+            var panelHeight = compact ? 0 : Math.min(94,Math.max(36,viewportHeight-24));
             return {width:panelWidth,height:panelHeight,
                 left:Math.max(6,Math.round((viewportWidth-panelWidth)/2)),
                 top:Math.max(6,viewportHeight-panelHeight-6)};
@@ -1476,18 +1479,21 @@ function colorWithAlpha(value, alpha, fallback) {
                 ctl.style.setProperty("bottom","6px","important");
                 ctl.style.setProperty("width",dock.width+"px","important");
                 ctl.style.setProperty("height",dock.height+"px","important");
+                // A zero-height transparent root retains the fixed corner launcher
+                // without consuming screen space or intercepting page input.
+                ctl.style.setProperty("pointer-events",dock.height?"auto":"none","important");
                 ctl.style.setProperty("display","grid","important");
                 ctl.style.setProperty("grid-template-rows",PVI.galleryState() && cfg.hz.popupLayout === "gallery" ? "minmax(0,1fr) minmax(0,1fr)" : "minmax(0,1fr)","important");
                 ctl.style.setProperty("grid-template-columns","repeat(3,max-content) minmax(0,1fr) max-content","important");
                 ctl.style.setProperty("grid-auto-flow","column","important");
                 ctl.style.setProperty("overflow","visible","important");
-                ctl.style.setProperty("background","#172033","important");
-                ctl.style.setProperty("padding","5px","important");
+                ctl.style.setProperty("background",dock.height?"#172033":"transparent","important");
+                ctl.style.setProperty("padding",dock.height?"5px":"0","important");
                 ctl.style.setProperty("border-radius","8px","important");
                 ctl.style.setProperty("box-sizing","border-box","important");
                 ctl.style.setProperty("align-items","center","important");
             } else {
-                ["width","height","grid-template-rows","grid-template-columns","grid-auto-flow","overflow","background","padding","border-radius","box-sizing"].forEach(function (key) {ctl.style.removeProperty(key);});
+                ["width","height","grid-template-rows","grid-template-columns","grid-auto-flow","overflow","background","padding","border-radius","box-sizing","pointer-events"].forEach(function (key) {ctl.style.removeProperty(key);});
                 ctl.style.setProperty("left","6px","important");
                 ctl.style.setProperty("right","6px","important");
                 ctl.style.setProperty("bottom","6px","important");
@@ -1626,9 +1632,44 @@ function colorWithAlpha(value, alpha, fallback) {
         setActionsExpanded: function (expanded) {
             if (!PVI.CTL_ACTIONS || !PVI.CTL_ACTION_TOGGLE) return;
             PVI._actionsExpanded = !!expanded;
-            PVI.CTL_ACTION_TOGGLE.textContent = expanded ? "⌃" : "⌄";
+            if (PVI.CTL_ACTION_CHEVRON) PVI.CTL_ACTION_CHEVRON.style.setProperty("transform",expanded?"rotate(180deg)":"rotate(0deg)","important");
             PVI.CTL_ACTION_TOGGLE.setAttribute("aria-expanded",String(!!expanded));
-            PVI.CTL_ACTIONS.style.setProperty("display",expanded?"flex":"none","important");
+            PVI.CTL_ACTIONS.style.setProperty("display",expanded?"grid":"none","important");
+        },
+        mediaActionIcon: function (action) {
+            var paths = {
+                prev:"M15 18l-6-6 6-6", next:"M9 18l6-6-6-6",
+                zoomOut:"M5 12h10 M10 2a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M16 16l5 5",
+                zoomIn:"M6 10h8 M10 6v8 M10 2a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M16 16l5 5",
+                fit:"M8 3H3v5 M16 3h5v5 M21 16v5h-5 M3 16v5h5 M7 7h10v10H7z",
+                pan:"M8 13V5a2 2 0 0 1 4 0v6-8a2 2 0 0 1 4 0v8-5a2 2 0 0 1 4 0v9a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-4-6a2 2 0 0 1 3-2l2 2",
+                open:"M13 5h6v6 M19 5l-9 9 M19 13v6H5V5h6",
+                copy:"M8 8h12v12H8z M16 8V4H4v12h4",
+                download:"M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",
+                fullscreen:"M8 3H3v5 M16 3h5v5 M21 16v5h-5 M3 16v5h5",
+                pin:"M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6 M12 15v6",
+                chevron:"M6 9l6 6 6-6"
+            };
+            var ns="http://www.w3.org/2000/svg", svg=doc.createElementNS(ns,"svg"), path=doc.createElementNS(ns,"path");
+            svg.setAttribute("viewBox","0 0 24 24"); svg.setAttribute("aria-hidden","true");
+            svg.style.cssText="width:17px !important;height:17px !important;flex:0 0 17px !important;pointer-events:none !important;";
+            path.setAttribute("d",paths[action] || paths.chevron);
+            path.setAttribute("fill","none"); path.setAttribute("stroke","currentColor");
+            path.setAttribute("stroke-width","1.7"); path.setAttribute("stroke-linecap","round"); path.setAttribute("stroke-linejoin","round");
+            svg.appendChild(path);
+            return svg;
+        },
+        styleMediaButton: function (button) {
+            button.style.cssText="min-width:32px !important;height:34px !important;padding:6px 9px !important;display:inline-flex !important;align-items:center !important;justify-content:center !important;gap:7px !important;border:1px solid rgba(148,163,184,.24) !important;border-radius:8px !important;background:#202c3d !important;color:#f1f5f9 !important;cursor:pointer !important;font:500 12px/1.2 system-ui,sans-serif !important;box-sizing:border-box !important;white-space:nowrap !important;";
+            function paint(active) {
+                if (button.disabled) return;
+                button.style.setProperty("background",active?"#344967":"#202c3d","important");
+                button.style.setProperty("border-color",active?"#8ab4f8":"rgba(148,163,184,.24)","important");
+            }
+            button.addEventListener("mouseenter",function(){paint(true);});
+            button.addEventListener("mouseleave",function(){paint(false);});
+            button.addEventListener("focus",function(){button.style.setProperty("outline","2px solid #8ab4f8","important");});
+            button.addEventListener("blur",function(){button.style.removeProperty("outline");});
         },
         createPopupControls: function () {
             if (PVI.CTL) {
@@ -1662,8 +1703,7 @@ function colorWithAlpha(value, alpha, fallback) {
                         actionLabels[action] || title
                     );
                     button.IMGS_ = true;
-                    button.style.cssText =
-                        "min-width:26px !important; height:26px !important; padding:2px 6px !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:6px !important; background:rgba(255,255,255,.92) !important; color:#172033 !important; cursor:pointer !important; font:600 12px/1 system-ui,sans-serif !important;";
+                    PVI.styleMediaButton(button);
                     (action === "prev" || action === "next" ? ctl : actions).appendChild(button);
                 };
 
@@ -1687,16 +1727,22 @@ function colorWithAlpha(value, alpha, fallback) {
             var actionToggle = doc.createElement("button");
             actionToggle.type = "button";
             actionToggle.IMGS_ = true;
-            actionToggle.textContent = "⌄";
+            PVI.CTL_ACTION_CHEVRON = PVI.mediaActionIcon("chevron");
+            actionToggle.appendChild(PVI.CTL_ACTION_CHEVRON);
             actionToggle.setAttribute("aria-expanded","false");
             actionToggle.setAttribute("aria-label","Media actions");
             actionToggle.title = "Show or hide media actions";
-            actionToggle.style.cssText = "width:36px !important; height:36px !important; padding:0 !important; border:1px solid #64748b !important; border-radius:6px !important; background:#263449 !important; color:white !important; font:600 12px system-ui,sans-serif !important; cursor:pointer !important;";
+            PVI.styleMediaButton(actionToggle);
+            actionToggle.style.setProperty("width","36px","important");
+            actionToggle.style.setProperty("height","36px","important");
+            actionToggle.style.setProperty("padding","0","important");
+            actionToggle.style.setProperty("border-radius","50%","important");
+            actionToggle.style.setProperty("box-shadow","0 3px 12px rgba(0,0,0,.35)","important");
             actions.className = "imagus-media-actions";
             actions.IMGS_ = true;
             actions.setAttribute("role","group");
             actions.setAttribute("aria-label","Media actions");
-            actions.style.cssText = "display:none !important; position:absolute !important; top:100% !important; right:0 !important; max-width:min(420px,calc(100vw - 24px)) !important; width:max-content !important; flex-wrap:wrap !important; gap:5px !important; background:#172033 !important; border:1px solid #64748b !important; border-radius:8px !important; padding:8px !important; box-sizing:border-box !important;";
+            actions.style.cssText = "display:none !important; position:absolute !important; top:100% !important; right:0 !important; max-width:min(420px,calc(100vw - 24px)) !important; width:260px !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:6px !important; background:#111827 !important; border:1px solid rgba(148,163,184,.4) !important; border-radius:12px !important; padding:10px !important; box-shadow:0 10px 32px rgba(0,0,0,.4) !important; box-sizing:border-box !important; pointer-events:auto !important;";
             var actionWrap = doc.createElement("div");
             actionWrap.IMGS_ = true;
             actionWrap.className = "imagus-corner-actions";
@@ -1777,7 +1823,8 @@ function colorWithAlpha(value, alpha, fallback) {
                     }
                     return;
                 }
-                var action = e.target.getAttribute("data-action");
+                var actionButton = e.target.closest && e.target.closest("button[data-action]");
+                var action = actionButton && actionButton.getAttribute("data-action");
                 if (!action) return;
 
                 switch (action) {
@@ -1881,14 +1928,15 @@ function colorWithAlpha(value, alpha, fallback) {
                     buttons[i].setAttribute("aria-label", buttons[i].title);
                 }
 
-                buttons[i].textContent =
-                    toolbarStyle === "icon-only"
-                        ? icon
-                        : toolbarStyle === "text-only"
-                        ? label
-                        : icon === label
-                        ? label
-                        : icon + " " + label;
+                buttons[i].replaceChildren();
+                if (toolbarStyle !== "text-only") buttons[i].appendChild(PVI.mediaActionIcon(action));
+                if (toolbarStyle !== "icon-only") {
+                    var labelNode=doc.createElement("span"); labelNode.textContent=label;
+                    labelNode.style.setProperty("pointer-events","none","important");
+                    buttons[i].appendChild(labelNode);
+                }
+                buttons[i].setAttribute("aria-pressed",action==="pin" ? String(PVI.pinned) : "false");
+                if (action!=="pin") buttons[i].removeAttribute("aria-pressed");
                 buttons[i].style.order = order < 0 ? "999" : String(order);
 
                 var visible = order >= 0;
@@ -1911,8 +1959,8 @@ function colorWithAlpha(value, alpha, fallback) {
                     visible = false;
                 }
 
-                buttons[i].style.setProperty("display",visible ? "inline-block" : "none","important");
-                buttons[i].style.setProperty("background","#263449","important");
+                buttons[i].style.setProperty("display",visible ? "inline-flex" : "none","important");
+                buttons[i].style.setProperty("background",action==="pin"&&PVI.pinned?"#375b89":"#202c3d","important");
                 buttons[i].style.setProperty("color","#f8fafc","important");
                 buttons[i].style.setProperty("grid-row",action === "prev" || action === "next" ? "1":"auto","important");
             }
@@ -1926,6 +1974,10 @@ function colorWithAlpha(value, alpha, fallback) {
             }
             if (PVI.CTL_INFO) {
                 PVI.CTL_INFO.style.setProperty("display",layout === "developer" ? "inline-block" : "none","important");
+                PVI.CTL_INFO.style.setProperty("position","fixed","important");
+                PVI.CTL_INFO.style.setProperty("top","6px","important");
+                PVI.CTL_INFO.style.setProperty("left","6px","important");
+                PVI.CTL_INFO.style.setProperty("pointer-events","none","important");
                 PVI.CTL_INFO.style.setProperty("grid-row","1","important");
                 PVI.CTL_INFO.style.setProperty("grid-column","1 / 5","important");
                 if (layout === "developer" && PVI.CNT) {
@@ -7788,7 +7840,7 @@ function colorWithAlpha(value, alpha, fallback) {
                         PVI.TRG =
                         PVI.interlacer =
                             null;
-                    PVI.CTL = PVI.CTL_INFO = PVI.CTL_GALLERY = PVI.CTL_THUMBS = PVI.CTL_ACTIONS = PVI.CTL_ACTION_TOGGLE = PVI.CTL_ACTION_WRAP = null;
+                    PVI.CTL = PVI.CTL_INFO = PVI.CTL_GALLERY = PVI.CTL_THUMBS = PVI.CTL_ACTIONS = PVI.CTL_ACTION_TOGGLE = PVI.CTL_ACTION_WRAP = PVI.CTL_ACTION_CHEVRON = null;
                     PVI._actionsExpanded = false;
                 }
 
