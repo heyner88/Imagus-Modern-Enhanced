@@ -277,3 +277,44 @@ window.saveURI = function (details) {
 
     performSaveURI(details);
 };
+
+ 
+// Gallery batches use a separate bounded FIFO; no silent eviction and no
+// mutation of the existing single-download queue. Dispatch is sequential.
+var gallerySaveQueue = [];
+var gallerySaveActive = false;
+var pumpGallerySaveQueue = function () {
+    if (gallerySaveActive || !gallerySaveQueue.length) return;
+    gallerySaveActive = true;
+    var item = gallerySaveQueue.shift(), finished=false;
+    function done() {
+        if (finished) return;
+        finished=true;
+        // Pace initiation; download completion is managed by Firefox.
+        setTimeout(function(){gallerySaveActive=false;pumpGallerySaveQueue();},250);
+    }
+    try { performSaveURI(item,done); } catch (_) { done(); }
+};
+window.saveGalleryBatch = function (items,isPrivate) {
+    if (!Array.isArray(items) || !items.length || items.length>50 ||
+        gallerySaveQueue.length+(gallerySaveActive?1:0)+items.length>50) return 0;
+    var validated=[];
+    for (var i=0;i<items.length;i++) {
+        var item=items[i], url;
+        if (!item || typeof item.url!=="string" || typeof item.filename!=="string" ||
+            !item.filename || /[\\/]/.test(item.filename) || typeof item.priorityExt!=="string" ||
+            typeof item.mimetoext!=="string" || typeof item.ext!=="string") return 0;
+        try {
+            url=new URL(item.url);
+            if (!/^https?:$/.test(url.protocol) || url.username || url.password ||
+                !/\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i.test(url.pathname)) return 0;
+            new RegExp(item.priorityExt,"i"); JSON.parse(item.mimetoext);
+        } catch (_) { return 0; }
+        validated.push({url:url.href,filename:item.filename,priorityExt:item.priorityExt,
+            mimetoext:item.mimetoext,ext:item.ext,path:typeof item.path==="string"?item.path:"",
+            isPrivate:!!isPrivate});
+    }
+    gallerySaveQueue.push.apply(gallerySaveQueue,validated);
+    pumpGallerySaveQueue();
+    return validated.length;
+};
