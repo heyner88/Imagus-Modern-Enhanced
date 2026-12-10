@@ -594,6 +594,7 @@ try:
             measured=settings_wait.until(gallery_geometry)
             assert measured["mediaBottom"]<=measured["panelTop"]+1,measured
             assert measured["panelBottom"]<=measured["viewport"]+1 and measured["panelRight"]<=measured["viewportWidth"]+1,measured
+            assert measured["panelTop"]-measured["mediaBottom"]<=40, measured
             geometry.append(measured)
             action_menu=driver.find_element(By.CSS_SELECTOR,".imagus-media-actions")
             action_toggle=driver.find_element(By.CSS_SELECTOR,'button[aria-label="Media actions"]')
@@ -634,6 +635,14 @@ try:
             ActionChains(driver).move_to_element(third).click().perform()
             settings_wait.until(lambda d:d.find_element(By.CSS_SELECTOR,".imagus-gallery-counter").text=="3 / 3")
             settings_wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.src.endsWith('/gallery-3.jpg')&&i.naturalWidth===1200&&i.checkVisibility())"))
+            # Wide, shorter final image must not leave a large empty footer gap.
+            def final_gap(d):
+                return d.execute_script("""const panel=document.querySelector('.imagus-popup-controls');
+                    const media=Array.from(document.images).find(i=>i.src.endsWith('/gallery-3.jpg')&&i.naturalWidth===1200&&i.checkVisibility()&&i.getBoundingClientRect().width>100);
+                    if(!panel||!media)return null;
+                    return {gap:panel.getBoundingClientRect().top-media.getBoundingClientRect().bottom,bottom:panel.getBoundingClientRect().bottom,viewport:innerHeight};""")
+            gap=settings_wait.until(final_gap)
+            assert -1<=gap["gap"]<=40 and gap["bottom"]<=gap["viewport"]+1,gap
             away=driver.find_element(By.ID,"away")
             assert driver.execute_script("const r=arguments[0].getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===arguments[0]",away), "Dismissal fixture is obscured"
             ActionChains(driver).move_to_element(away).perform()

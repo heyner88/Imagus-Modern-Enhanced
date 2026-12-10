@@ -1456,16 +1456,17 @@ function colorWithAlpha(value, alpha, fallback) {
             var hull=half(points).concat(half(points.slice().reverse())), p=[x,y];
             return hull.length>=3 && hull.every(function (a,i) { return cross(a,hull[(i+1)%hull.length],p)>=0; });
         },
-        galleryDock: function (width,viewportWidth,viewportHeight,compact) {
-            // A viewport-based width keeps controls stationary as media sizes
-            // change. Normal fit reserves the footer area below the media.
+        galleryDock: function (width,viewportWidth,viewportHeight,compact,mediaBottom) {
+            // Keep a stable horizontal dock width and reserve maximum footer space
+            // for normal fit. Once media is positioned, attach the dock below it.
             var panelWidth = Math.max(1,Math.min(900,viewportWidth-12));
             var panelHeight = compact ? 0 : Math.min(94,Math.max(36,viewportHeight-24));
+            var limit = Math.max(6,viewportHeight-panelHeight-6);
+            var top = !compact && Number.isFinite(mediaBottom) ? Math.max(6,Math.min(limit,Math.ceil(mediaBottom)+6)) : limit;
             return {width:panelWidth,height:panelHeight,
-                left:Math.max(6,Math.round((viewportWidth-panelWidth)/2)),
-                top:Math.max(6,viewportHeight-panelHeight-6)};
+                left:Math.max(6,Math.round((viewportWidth-panelWidth)/2)),top:top};
         },
-        setGalleryDock: function (active) {
+        setGalleryDock: function (active, settled) {
             if (!PVI.CTL) return;
             var ctl = PVI.CTL, parent = active ? doc.documentElement : PVI.DIV;
             if (ctl.parentNode !== parent) parent.appendChild(ctl);
@@ -1473,10 +1474,42 @@ function colorWithAlpha(value, alpha, fallback) {
             ctl.style.setProperty("flex-wrap",active?"nowrap":"wrap","important");
             ctl.style.setProperty("justify-content",active?"flex-start":"flex-end","important");
             if (active) {
-                var dock = PVI.galleryDock(winW,winW,winH,!PVI.galleryState() || cfg.hz.popupLayout !== "gallery");
+                var compact = !PVI.galleryState() || cfg.hz.popupLayout !== "gallery", mediaBottom;
+                if (!compact && PVI.state === 4 && !PVI.fullZm && !(PVI.DIV.curdeg % 360)) {
+                    var media = PVI.DIV.getBoundingClientRect();
+                    if (media.width > 0 && media.height > 0) {
+                        mediaBottom = media.bottom;
+                        // Media can extend beyond the popup box due to border,
+                        // padding or animation geometry. Use both rendered bounds.
+                        if (PVI.CNT && PVI.CNT.getBoundingClientRect) {
+                            mediaBottom = Math.max(mediaBottom,PVI.CNT.getBoundingClientRect().bottom);
+                        }
+                        if (PVI.CAP && PVI.CAP.getClientRects().length) {
+                            mediaBottom = Math.max(mediaBottom,PVI.CAP.getBoundingClientRect().bottom);
+                        }
+                    }
+                }
+                // Entrance scale and geometry transitions can make the initial
+                // client rect smaller than the final image. Reconcile once after
+                // the animation, using the existing reset-managed timer registry.
+                if (!settled && PVI.timers) {
+                    clearTimeout(PVI.timers.galleryDockSettle);
+                    if (Number.isFinite(mediaBottom) && PVI.anim && PVI.anim.maxDelay) {
+                        var target = PVI.TRG, popup = PVI.DIV;
+                        PVI.timers.galleryDockSettle = setTimeout(function () {
+                            delete PVI.timers.galleryDockSettle;
+                            if (PVI.TRG === target && PVI.DIV === popup && PVI.state === 4 &&
+                                !PVI.fullZm && cfg.hz.popupLayout === "gallery" && PVI.galleryState()) {
+                                PVI.setGalleryDock(true,true);
+                            }
+                        },PVI.anim.maxDelay+50);
+                    }
+                }
+                var dock = PVI.galleryDock(winW,winW,winH,compact,mediaBottom);
                 ctl.style.setProperty("left",dock.left+"px","important");
                 ctl.style.setProperty("right","auto","important");
-                ctl.style.setProperty("bottom","6px","important");
+                ctl.style.setProperty("top",dock.top+"px","important");
+                ctl.style.setProperty("bottom","auto","important");
                 ctl.style.setProperty("width",dock.width+"px","important");
                 ctl.style.setProperty("height",dock.height+"px","important");
                 // A zero-height transparent root retains the fixed corner launcher
@@ -1493,7 +1526,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 ctl.style.setProperty("box-sizing","border-box","important");
                 ctl.style.setProperty("align-items","center","important");
             } else {
-                ["width","height","grid-template-rows","grid-template-columns","grid-auto-flow","overflow","background","padding","border-radius","box-sizing","pointer-events"].forEach(function (key) {ctl.style.removeProperty(key);});
+                ["top","width","height","grid-template-rows","grid-template-columns","grid-auto-flow","overflow","background","padding","border-radius","box-sizing","pointer-events"].forEach(function (key) {ctl.style.removeProperty(key);});
                 ctl.style.setProperty("left","6px","important");
                 ctl.style.setProperty("right","6px","important");
                 ctl.style.setProperty("bottom","6px","important");
@@ -4378,9 +4411,9 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.DIV.style.width=w+"px"; PVI.DIV.style.height=h+"px";
                 PVI.DIV.style.left=Math.max(0,Math.round((winW-w-PVI.DBOX.wpb-PVI.DBOX.wm)/2))+"px";
                 PVI.DIV.style.top=Math.max(0,Math.round((dock.top-h-PVI.DBOX.hpb-PVI.DBOX.hm)/2))+"px";
+                PVI.updateCaption();
                 PVI.setGalleryDock(true);
                 PVI.positionCornerActions();
-                PVI.updateCaption();
                 return;
             }
 
