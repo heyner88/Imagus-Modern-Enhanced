@@ -2492,7 +2492,7 @@ function colorWithAlpha(value, alpha, fallback) {
             card.setAttribute("role", "group");
             var mediaLabel=isVideo?"video":"image";
             card.setAttribute("data-pin-media",mediaLabel);
-            card.setAttribute("aria-label", "Pinned "+mediaLabel+". Arrow keys move; Escape closes.");
+            card.setAttribute("aria-label", "Pinned "+mediaLabel+". "+(isVideo?"Alt-drag or arrow keys move; ":"Arrow keys move; ")+"Escape closes.");
             card.IMGS_ = card.IMGS_c = true;
             card.style.cssText =
                 "position:fixed !important; left:" +
@@ -2507,7 +2507,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 ++PVI.pinZ +
                 " !important; overflow:hidden !important; box-sizing:border-box !important; background:#111827 !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:8px !important; box-shadow:0 12px 36px rgba(15,23,42,.28) !important; cursor:move !important; pointer-events:auto !important;";
 
-            image.addEventListener("error",function () { PVI.removePinnedCard(card); },{once:true});
+            if (!isVideo) image.addEventListener("error",function () { PVI.removePinnedCard(card); },{once:true});
             if (!isVideo) {image.src = src; image.alt = "Pinned image";}
             image.draggable = false;
             image.filename = PVI.CNT.filename || "";
