@@ -712,6 +712,33 @@ try:
         settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="fit"]')))
         assert driver.execute_script("return getComputedStyle(document.querySelector('.imagus-media-actions')).display==='grid'")
         report["checks"].append({"name":"standalone_image_footerless_corner_actions","status":"passed"})
+        # Pin the decoded image, then leave its hover target to snapshot it.
+        pin=driver.find_element(By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]')
+        ActionChains(driver).move_to_element(pin).click().perform()
+        settings_wait.until(lambda d:d.execute_script("return !!document.querySelector('[data-pinned=true]')"))
+        ActionChains(driver).move_to_element(driver.find_element(By.CSS_SELECTOR,"#target img")).move_by_offset(0,0).perform()
+        # A synthetic mouseover on a distinct page element exercises the
+        # existing snapshot transition without relying on screen coordinates.
+        driver.execute_script("""const t=document.createElement('div');t.id='ci-pin-away';
+            t.style.cssText='position:fixed;right:0;bottom:0;width:12px;height:12px;z-index:2147483647';document.body.appendChild(t);""")
+        ActionChains(driver).move_to_element(driver.find_element(By.ID,"ci-pin-away")).perform()
+        card=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-pinned-card')))
+        launcher=card.find_element(By.CSS_SELECTOR,'.imagus-pinned-card-toggle')
+        menu=card.find_element(By.CSS_SELECTOR,'.imagus-pinned-card-controls')
+        assert not menu.is_displayed()
+        assert launcher.get_attribute("aria-expanded")=="false"
+        ActionChains(driver).move_to_element(launcher).click().perform()
+        settings_wait.until(lambda d:menu.is_displayed())
+        assert launcher.get_attribute("aria-expanded")=="true"
+        fit=menu.find_element(By.CSS_SELECTOR,'button[data-action="fit"]')
+        ActionChains(driver).move_to_element(fit).click().perform()
+        assert card.is_displayed()
+        ActionChains(driver).move_to_element(launcher).click().perform()
+        assert not menu.is_displayed()
+        ActionChains(driver).move_to_element(card.find_element(By.CSS_SELECTOR,'button[aria-label="Close pinned image"]')).click().perform()
+        settings_wait.until(EC.staleness_of(card))
+        report["checks"].append({"name":"pinned_image_collapsible_actions","status":"passed"})
+
 
 
         print("Recovery qualification:",json.dumps(report["checks"]),flush=True)
