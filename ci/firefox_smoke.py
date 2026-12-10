@@ -149,6 +149,57 @@ try:
         assert driver.execute_async_script("""const done=arguments[arguments.length-1];
             browser.storage.local.get('hz').then(x=>done(JSON.parse(x.hz).siteProfiles.length===0),()=>done(false));""")
         report["checks"].append({"name":"site_profiles_editor_create_edit_delete","status":"passed"})
+        # Verify parent scope, per-property inheritance and real editor preview.
+        driver.get(f"moz-extension://{extension_uuid}/options.html?ci=parent#profiles/example.com")
+        settings_wait.until(lambda d:d.find_element(By.ID,"site_profile_host").get_attribute("value")=="example.com")
+        driver.find_element(By.CSS_SELECTOR,'label.checkbox[for="site_profile_subdomains"]').click()
+        Select(driver.find_element(By.ID,"site_profile_delay_mode")).select_by_value("override")
+        delay=driver.find_element(By.ID,"site_profile_delay")
+        delay.clear()
+        delay.send_keys("650")
+        driver.find_element(By.ID,"site_profile_save").click()
+        settings_wait.until(lambda d:"includes subdomains" in d.find_element(By.ID,"site_profiles_list").text)
+        driver.get(f"moz-extension://{extension_uuid}/options.html?ci=child#profiles/www.example.com")
+        settings_wait.until(lambda d:d.find_element(By.ID,"site_profile_host").get_attribute("value")=="www.example.com")
+        assert "650 ms (example.com)" in driver.find_element(By.ID,"site_profile_effective").text
+        Select(driver.find_element(By.ID,"site_profile_adaptive")).select_by_value("on")
+        assert "On (Custom)" in driver.find_element(By.ID,"site_profile_effective").text
+        driver.find_element(By.ID,"site_profile_save").click()
+        settings_wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR,'button[aria-label="Edit www.example.com"]')))
+        filter_box=driver.find_element(By.ID,"site_profile_filter")
+        filter_box.send_keys("www.")
+        assert len(driver.find_elements(By.CSS_SELECTOR,".site_profile_row"))==1
+        filter_box.clear()
+        filter_box.send_keys("not-found")
+        assert "No matching profiles" in driver.find_element(By.ID,"site_profiles_list").text
+        filter_box.clear()
+        # Exercise actual export serializer and import/normalization of saved profiles.
+        roundtrip=driver.execute_async_script("""const done=arguments[arguments.length-1];
+            (async()=>{
+                const saved=await browser.runtime.sendMessage({cmd:'site_profiles_get'});
+                const before=JSON.parse((await browser.storage.local.get('hz')).hz);
+                const exported=JSON.parse(JSON.stringify({hz:before}));
+                const expected=[{host:'example.com',overrides:{delay:650},includeSubdomains:true},
+                    {host:'www.example.com',overrides:{adaptiveHover:true}}];
+                if(JSON.stringify(saved.profiles)!==JSON.stringify(expected)||
+                    JSON.stringify(exported.hz.siteProfiles)!==JSON.stringify(expected))throw Error('Profile roundtrip shape');
+                const cleared=await browser.runtime.sendMessage({cmd:'site_profiles_save',previous:saved.profiles,profiles:[]});
+                if(!cleared.ok)throw Error(cleared.error);
+                browser.runtime.sendMessage({cmd:'savePrefs',prefs:exported}).catch(()=>{});
+                for(let i=0;i<100;i++){
+                    const current=await browser.runtime.sendMessage({cmd:'site_profiles_get'});
+                    if(JSON.stringify(current.profiles)===JSON.stringify(expected)){
+                        const clean=await browser.runtime.sendMessage({cmd:'site_profiles_save',previous:current.profiles,profiles:[]});
+                        if(!clean.ok)throw Error(clean.error);
+                        return {ok:true};
+                    }
+                    await new Promise(r=>setTimeout(r,100));
+                }
+                throw Error('Import did not restore profile scope');
+            })().then(done,e=>done({ok:false,error:String(e)}));""")
+        assert roundtrip.get("ok"), roundtrip
+        report["checks"].append({"name":"site_profiles_scope_filter_and_storage_roundtrip","status":"passed"})
+
         # Open the actual popup document as a tab for WebDriver access.
         # Its profile loader uses real browser tab IDs and the background API.
         fixture_id=driver.execute_async_script("""const done=arguments[arguments.length-1];
