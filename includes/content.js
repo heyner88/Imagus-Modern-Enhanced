@@ -1628,6 +1628,12 @@ function colorWithAlpha(value, alpha, fallback) {
             var top = Math.max(6, Math.min(winH-42,r.top+8));
             PVI.CTL_ACTION_WRAP.style.setProperty("right",right+"px","important");
             PVI.CTL_ACTION_WRAP.style.setProperty("top",top+"px","important");
+            if (PVI.CTL_ACTIONS) {
+                var menuWidth=Math.min(260,Math.max(1,winW-12));
+                PVI.CTL_ACTIONS.style.setProperty("right",Math.min(0,winW-right-6-menuWidth)+"px","important");
+                PVI.CTL_ACTIONS.style.setProperty("max-height",Math.max(40,winH-top-42)+"px","important");
+                PVI.CTL_ACTIONS.style.setProperty("overflow-y","auto","important");
+            }
         },
         setActionsExpanded: function (expanded) {
             if (!PVI.CTL_ACTIONS || !PVI.CTL_ACTION_TOGGLE) return;
@@ -1639,7 +1645,7 @@ function colorWithAlpha(value, alpha, fallback) {
         mediaActionIcon: function (action) {
             var paths = {
                 prev:"M15 18l-6-6 6-6", next:"M9 18l6-6-6-6",
-                zoomOut:"M5 12h10 M10 2a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M16 16l5 5",
+                zoomOut:"M6 10h8 M10 2a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M16 16l5 5",
                 zoomIn:"M6 10h8 M10 6v8 M10 2a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M16 16l5 5",
                 fit:"M8 3H3v5 M16 3h5v5 M21 16v5h-5 M3 16v5h5 M7 7h10v10H7z",
                 pan:"M8 13V5a2 2 0 0 1 4 0v6-8a2 2 0 0 1 4 0v8-5a2 2 0 0 1 4 0v9a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-4-6a2 2 0 0 1 3-2l2 2",
@@ -1928,12 +1934,16 @@ function colorWithAlpha(value, alpha, fallback) {
                     buttons[i].setAttribute("aria-label", buttons[i].title);
                 }
 
-                buttons[i].replaceChildren();
-                if (toolbarStyle !== "text-only") buttons[i].appendChild(PVI.mediaActionIcon(action));
-                if (toolbarStyle !== "icon-only") {
-                    var labelNode=doc.createElement("span"); labelNode.textContent=label;
-                    labelNode.style.setProperty("pointer-events","none","important");
-                    buttons[i].appendChild(labelNode);
+                var renderKey=toolbarStyle+":"+action+":"+label;
+                if (buttons[i]._mediaRenderKey !== renderKey) {
+                    buttons[i]._mediaRenderKey=renderKey;
+                    buttons[i].replaceChildren();
+                    if (toolbarStyle !== "text-only") buttons[i].appendChild(PVI.mediaActionIcon(action));
+                    if (toolbarStyle !== "icon-only") {
+                        var labelNode=doc.createElement("span"); labelNode.textContent=label;
+                        labelNode.style.setProperty("pointer-events","none","important");
+                        buttons[i].appendChild(labelNode);
+                    }
                 }
                 buttons[i].setAttribute("aria-pressed",action==="pin" ? String(PVI.pinned) : "false");
                 if (action!=="pin") buttons[i].removeAttribute("aria-pressed");
