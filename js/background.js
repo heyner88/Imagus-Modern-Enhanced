@@ -1300,6 +1300,36 @@ var onMessage = function (ev, origin, postMessage) {
             lxhr.send(null);
             break;
 
+        case "site_profile_for_tab":
+            // Only the extension toolbar may request a tab's profile summary.
+            if (!e || !e.origin || e.origin.split(/[?#]/)[0] !== chrome.runtime.getURL("popup.html") ||
+                !Number.isInteger(msg.tabId) || msg.tabId < 0) {
+                if (e) e.postMessage({ok:false,error:"Profile summary unavailable."});
+                break;
+            }
+            chrome.tabs.get(msg.tabId, function (tab) {
+                if (chrome.runtime.lastError || !tab || !tab.url) {
+                    e.postMessage({ok:false,error:"Profile unavailable on this page."}); return;
+                }
+                var url;
+                try { url = new URL(tab.url); } catch (_) {}
+                if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) {
+                    e.postMessage({ok:false,error:"Site profiles are available for HTTP(S) websites."}); return;
+                }
+                var host = url.hostname.toLowerCase().replace(/\.$/, "");
+                if (host.length > 253 || host.split(".").some(function (part) {
+                    return !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part);
+                })) {
+                    e.postMessage({ok:false,error:"This hostname is not supported by site profiles."}); return;
+                }
+                var record = normalizeSiteProfiles(prefs_.hz.siteProfiles).find(function (p) { return p.host === host; });
+                var hz = effectiveSiteHz(prefs_.hz, tab.url);
+                e.postMessage({ok:true,host:host,configured:!!record,
+                    overrides:record ? record.overrides : {},
+                    effective:{delay:hz.delay,adaptiveHover:hz.adaptiveHover,preload:hz.preload}});
+            });
+            break;
+
         case "site_profiles_get":
         case "site_profiles_save":
             if (!e || !e.origin || e.origin.split(/[?#]/)[0] !== chrome.runtime.getURL("options.html")) {
