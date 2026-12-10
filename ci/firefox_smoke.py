@@ -553,6 +553,61 @@ try:
         """)
         assert metadata.get("ok"), metadata
         report["checks"].append({"name":"recovery_protected_metadata_restore","status":"passed"})
+        # Real local gallery, resolved by the installed extension's Sieve path.
+        # Run last because the fixture deliberately changes temporary preferences.
+        for n, size in enumerate([(1600,1000),(800,1200),(1200,700)],1):
+            Image.new('RGB',size,(40*n,80,160)).save(root / f'gallery-{n}.jpg')
+        (root / 'gallery.html').write_text('<!doctype html><body style="padding:24px"><a id="gallery-target" href="ci-gallery-album"><img src="thumb.jpg" width="160" height="100"></a><div id="away" style="position:fixed;right:0;top:0;width:16px;height:16px">Away</div></body>',encoding='utf-8')
+        (root / "ci-gallery-album").write_text("Local gallery resolver fixture",encoding="utf-8")
+        fixture=driver.execute_async_script("""
+            const done=arguments[arguments.length-1];
+            (async()=>{
+                const data=await browser.storage.local.get(["hz","sieve"]);
+                const hz=JSON.parse(data.hz);
+                Object.assign(hz,{popupLayout:"gallery",pileCycle:false,placement:2,delay:100,capText:true});
+                const sieve={CI_Gallery:{link:"127[.]0[.]0[.]1:[0-9]+/ci-gallery-album$",url:"$&",
+                    res:":\\nreturn [1,2,3].map(n=>[location.origin+'/gallery-'+n+'.jpg','Fixture '+n]);"}};
+                browser.runtime.sendMessage({cmd:"savePrefs",prefs:{hz,sieve}}).catch(()=>{});
+                for(let i=0;i<100;i++){
+                    const current=await browser.storage.local.get(["hz","sieve"]);
+                    if(JSON.parse(current.hz).popupLayout==="gallery" && JSON.parse(current.sieve).CI_Gallery)return {ok:true};
+                    await new Promise(r=>setTimeout(r,100));
+                }
+                return {ok:false,error:"Gallery fixture did not persist"};
+            })().then(done,e=>done({ok:false,error:String(e)}));""")
+        assert fixture.get("ok"),fixture
+        gallery_url=f"http://127.0.0.1:{server.server_port}/gallery.html"
+        geometry=[]
+        for width,height in [(1280,900),(600,500)]:
+            driver.set_window_size(width,height)
+            driver.get(gallery_url+"?size="+str(width))
+            ActionChains(driver).move_to_element(driver.find_element(By.ID,"gallery-target")).perform()
+            counter=WebDriverWait(driver,20).until(EC.visibility_of_element_located((By.CSS_SELECTOR,".imagus-gallery-counter")))
+            settings_wait.until(lambda d:counter.text=="1 / 3")
+            def gallery_geometry(d):
+                return d.execute_script("""const panel=document.querySelector('.imagus-popup-controls');
+                    const media=Array.from(document.images).find(i=>i.src.endsWith('/gallery-1.jpg')&&i.naturalWidth===1600&&i.getBoundingClientRect().width>100&&i.checkVisibility());
+                    if(!panel||!media)return null;
+                    const p=panel.getBoundingClientRect(),m=media.getBoundingClientRect();
+                    return {panelTop:p.top,mediaBottom:m.bottom,panelBottom:p.bottom,viewport:innerHeight,
+                        panelLeft:p.left,panelRight:p.right,viewportWidth:innerWidth};""")
+            measured=settings_wait.until(gallery_geometry)
+            assert measured["mediaBottom"]<=measured["panelTop"]+1,measured
+            assert measured["panelBottom"]<=measured["viewport"]+1 and measured["panelRight"]<=measured["viewportWidth"]+1,measured
+            geometry.append(measured)
+            next_button=driver.find_element(By.CSS_SELECTOR,'.imagus-popup-controls button[data-action="next"]')
+            ActionChains(driver).move_to_element(next_button).pause(0.35).click().perform()
+            settings_wait.until(lambda d:d.find_element(By.CSS_SELECTOR,".imagus-gallery-counter").text=="2 / 3")
+            settings_wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.src.endsWith('/gallery-2.jpg')&&i.naturalWidth===800&&i.checkVisibility())"))
+            third=driver.find_element(By.CSS_SELECTOR,'button[data-gallery-index="3"]')
+            ActionChains(driver).move_to_element(third).click().perform()
+            settings_wait.until(lambda d:d.find_element(By.CSS_SELECTOR,".imagus-gallery-counter").text=="3 / 3")
+            settings_wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.src.endsWith('/gallery-3.jpg')&&i.naturalWidth===1200&&i.checkVisibility())"))
+            away=driver.find_element(By.ID,"away")
+            assert driver.execute_script("const r=arguments[0].getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===arguments[0]",away), "Dismissal fixture is obscured"
+            ActionChains(driver).move_to_element(away).perform()
+            settings_wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR,".imagus-gallery-counter")))
+        report["checks"].append({"name":"gallery_real_hover_dock_navigation","status":"passed","geometry":geometry})
         print("Recovery qualification:",json.dumps(report["checks"]),flush=True)
 
 
