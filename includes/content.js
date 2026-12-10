@@ -2394,7 +2394,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 !(PVI.VID && PVI.VID.src && PVI.VID.style.display !== "none"));
         },
         createPinnedCard: function () {
-            var src, rect, card, image, close, toolbar, drag;
+            var src, rect, card, image, close, toolbar, drag, launcher;
 
             if (PVI.state !== 4 || !PVI.canSnapshotImage()) {
                 return false;
@@ -2442,11 +2442,30 @@ function colorWithAlpha(value, alpha, fallback) {
             close.style.cssText =
                 "position:absolute !important; top:6px !important; right:6px !important; z-index:1 !important; width:26px !important; height:26px !important; padding:0 !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:6px !important; background:rgba(15,23,42,.78) !important; color:#fff !important; cursor:pointer !important; font:600 18px/22px system-ui,sans-serif !important;";
 
+            launcher = doc.createElement("button");
+            launcher.type = "button";
+            launcher.className = "imagus-pinned-card-toggle";
+            launcher.IMGS_ = true;
+            launcher.title = "Pinned image actions";
+            launcher.setAttribute("aria-label","Pinned image actions");
+            launcher.setAttribute("aria-expanded","false");
+            PVI.styleMediaButton(launcher);
+            launcher.style.cssText += "position:absolute !important;top:6px !important;right:38px !important;z-index:2 !important;width:26px !important;min-width:26px !important;height:26px !important;padding:0 !important;border-radius:50% !important;";
+            var chevron=PVI.mediaActionIcon("chevron");
+            launcher.appendChild(chevron);
             toolbar = doc.createElement("div");
             toolbar.className = "imagus-pinned-card-controls";
             toolbar.IMGS_ = true;
             toolbar.style.cssText =
-                "position:absolute !important; left:6px !important; right:38px !important; bottom:6px !important; z-index:1 !important; display:flex !important; flex-wrap:wrap !important; justify-content:flex-end !important; gap:4px !important; pointer-events:auto !important;";
+                "position:absolute !important; top:38px !important; right:6px !important; width:max-content !important; max-width:calc(100% - 12px) !important; max-height:calc(100% - 44px) !important; overflow:auto !important; z-index:2 !important; display:none !important; flex-direction:column !important; gap:4px !important; padding:6px !important; box-sizing:border-box !important; border:1px solid #475569 !important; border-radius:10px !important; background:#111827 !important; pointer-events:auto !important;";
+            toolbar.setAttribute("role","group");
+            toolbar.setAttribute("aria-label","Pinned image actions");
+            function setExpanded(open) {
+                launcher.setAttribute("aria-expanded",String(open));
+                toolbar.style.setProperty("display",open?"flex":"none","important");
+                chevron.style.setProperty("transform",open?"rotate(180deg)":"none","important");
+            }
+            launcher.onclick=function(e){e.stopImmediatePropagation();e.preventDefault();setExpanded(launcher.getAttribute("aria-expanded")!=="true");};
 
             var cardActions = [
                     ["zoomOut", "−", "Zoom out"],
@@ -2480,16 +2499,13 @@ function colorWithAlpha(value, alpha, fallback) {
                 button.setAttribute("data-action", action);
                 button.title = label;
                 button.setAttribute("aria-label", label);
-                button.textContent =
-                    cardStyle === "icon-only"
-                        ? icon
-                        : cardStyle === "text-only"
-                        ? label
-                        : icon === label
-                        ? label
-                        : icon + " " + label;
-                button.style.cssText =
-                    "min-width:26px !important; height:26px !important; padding:2px 6px !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:6px !important; background:rgba(15,23,42,.78) !important; color:#fff !important; cursor:pointer !important; font:600 12px/1 system-ui,sans-serif !important;";
+                if (cardStyle !== "text-only") button.appendChild(PVI.mediaActionIcon(action));
+                if (cardStyle !== "icon-only") {
+                    var text=doc.createElement("span");text.textContent=label;button.appendChild(text);
+                }
+                PVI.styleMediaButton(button);
+                button.style.setProperty("flex","0 0 auto","important");
+                button.style.setProperty("justify-content","flex-start","important");
                 button.style.setProperty("order", String(order), "important");
                 button.onclick = function (e) {
                     e.stopImmediatePropagation();
@@ -2507,7 +2523,8 @@ function colorWithAlpha(value, alpha, fallback) {
 
             card.onkeydown = function (e) {
                 if (e.key === "Escape") {
-                    PVI.removePinnedCard(card);
+                    if (launcher.getAttribute("aria-expanded")==="true") {setExpanded(false);launcher.focus();}
+                    else PVI.removePinnedCard(card);
                 } else if (e.target === card && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
                     var rect = card.getBoundingClientRect(), step = e.shiftKey ? 40 : 10;
                     card._pinRestore = null;
@@ -2526,6 +2543,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 if (
                     e.button !== 0 ||
                     e.target === close ||
+                    e.target === launcher || launcher.contains(e.target) ||
                     (e.target.closest &&
                         e.target.closest(".imagus-pinned-card-controls"))
                 ) {
@@ -2579,6 +2597,7 @@ function colorWithAlpha(value, alpha, fallback) {
 
             card.appendChild(image);
             card.appendChild(close);
+            card.appendChild(launcher);
             card.appendChild(toolbar);
             doc.documentElement.appendChild(card);
             PVI.resizePinnedCard(card, rect.width, rect.height);
