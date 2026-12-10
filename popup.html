@@ -12,6 +12,16 @@
             <div><strong>Imagus Modern</strong><span>Quick actions</span></div>
         </header>
         <button id="toggle_tab" class="primary">Toggle on current tab</button>
+        <section id="current_site_profile" aria-label="Current website profile">
+            <strong id="profile_host">Current website</strong>
+            <p id="profile_summary" role="status">Checking site profile…</p>
+            <dl id="profile_values" hidden>
+                <div><dt>Hover delay</dt><dd id="profile_delay"></dd></div>
+                <div><dt>Adaptive Hover</dt><dd id="profile_adaptive"></dd></div>
+                <div><dt>Preloading</dt><dd id="profile_preload"></dd></div>
+            </dl>
+            <button id="open_site_profile" type="button" disabled>Configure site profile</button>
+        </section>
         <button id="open_options">Open Preferences</button>
         <button id="open_sieve">Open Sieve Editor</button>
         <button id="open_diagnostics">Open Diagnostics</button>

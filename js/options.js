@@ -1178,9 +1178,12 @@ var prefs = function (data, options, ev) {
 };
 
 // Index static settings only: never inspect saved values, rule contents or diagnostics.
-var initSiteProfiles = function () {
+var initSiteProfiles = function (targetHost) {
     var page = $("profiles_sec");
-    if (page.profileReady) return;
+    if (page.profileReady) {
+        if (targetHost) page.selectProfile(targetHost);
+        return;
+    }
     page.profileReady = true;
     var list = $("site_profiles_list"), host = $("site_profile_host"),
         mode = $("site_profile_delay_mode"), delay = $("site_profile_delay"),
@@ -1204,6 +1207,23 @@ var initSiteProfiles = function () {
         preload.value = o.preload === undefined ? "inherit" : String(o.preload);
         syncDelay();
     }
+    // A toolbar link is only an editor selection, never a save operation.
+    // Wait for the authoritative profile list before selecting an existing entry.
+    var pendingHost = null;
+    page.selectProfile = function (value) {
+        if (typeof value !== "string" || value.length > 253 || !value ||
+            value.split(".").some(function (part) {
+                return !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part);
+            })) return;
+        if (!loaded || busy) { pendingHost = value; return; }
+        pendingHost = null;
+        var record = profiles.find(function (p) { return p.host === value; });
+        edit(record || null);
+        host.value = value;
+        message(record ? "Editing " + value : "New profile for " + value);
+        host.focus();
+    };
+    if (targetHost) page.selectProfile(targetHost);
     function render() {
         list.replaceChildren();
         if (!profiles.length) {
@@ -1259,6 +1279,7 @@ var initSiteProfiles = function () {
             }
             profiles = result.profiles; cfg.hz.siteProfiles = profiles; loaded = true;
             render(); edit(null); lock(false); message(profiles.length + " saved profiles");
+            if (pendingHost) page.selectProfile(pendingHost);
         });
     }
     mode.addEventListener("change", syncDelay);
@@ -1642,7 +1663,11 @@ window.onhashchange = function () {
     }
 
     if (hash === "sieve") initSieveRecovery();
-    if (hash === "profiles") initSiteProfiles();
+    if (hash === "profiles") {
+        var profileHost;
+        try { profileHost = args.length === 1 ? decodeURIComponent(args[0]) : null; } catch (_) {}
+        initSiteProfiles(profileHost);
+    }
 
     if (hash === "info") {
         initExperimentalOptimizations();
