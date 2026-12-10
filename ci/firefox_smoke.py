@@ -558,13 +558,14 @@ try:
         for n, size in enumerate([(1600,1000),(800,1200),(1200,700)],1):
             Image.new('RGB',size,(40*n,80,160)).save(root / f'gallery-{n}.jpg')
         (root / 'gallery.html').write_text('<!doctype html><body style="padding:24px"><a id="gallery-target" href="ci-gallery-album"><img src="thumb.jpg" width="160" height="100"></a><div id="away" style="position:fixed;left:0;bottom:0;width:35px;height:35px">Away</div></body>',encoding='utf-8')
+        (root / "ci-gallery-album").write_text("Local gallery resolver fixture",encoding="utf-8")
         fixture=driver.execute_async_script("""
             const done=arguments[arguments.length-1];
             (async()=>{
                 const data=await browser.storage.local.get(["hz","sieve"]);
                 const hz=JSON.parse(data.hz);
                 Object.assign(hz,{popupLayout:"gallery",pileCycle:false,placement:2,delay:100,capText:true});
-                const sieve={CI_Gallery:{link:"127[.]0[.]0[.]1:[0-9]+/ci-gallery-album$",url:":''",
+                const sieve={CI_Gallery:{link:"127[.]0[.]0[.]1:[0-9]+/ci-gallery-album$",url:"$&",
                     res:":\\nreturn [1,2,3].map(n=>[location.origin+'/gallery-'+n+'.jpg','Fixture '+n]);"}};
                 browser.runtime.sendMessage({cmd:"savePrefs",prefs:{hz,sieve}}).catch(()=>{});
                 for(let i=0;i<100;i++){
