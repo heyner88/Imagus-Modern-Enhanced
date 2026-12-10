@@ -4923,6 +4923,28 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.VID.style.display = PVI.IMG.style.display = "none";
             PVI.show("load");
             var target = PVI.TRG, active;
+            function fallback() {
+                clearTimeout(PVI.timers.onReady);
+                PVI.releaseManagedVideo();
+                if(PVI.TRG!==target || !PVI.fireHide) return;
+                // Reuse ordinary resolver alternatives, excluding the failed source.
+                var alternatives=target.IMGS_c_resolved;
+                if(Array.isArray(alternatives)) {
+                    while(alternatives.length && alternatives[0]===src) alternatives.shift();
+                    if(alternatives.length) {PVI.set(alternatives);return;}
+                }
+                delete target.IMGS_c_resolved;
+                if(target.IMGS_HD_stack) {
+                    var next=target.IMGS_HD_stack;
+                    delete target.IMGS_HD_stack;delete target.IMGS_HD;
+                    PVI.set(next);return;
+                }
+                if(target.IMGS_fallback_zoom && target.IMGS_fallback_zoom!==src) {
+                    var zoom=target.IMGS_fallback_zoom;
+                    delete target.IMGS_fallback_zoom;PVI.set(zoom);return;
+                }
+                PVI.show("R_load");
+            }
             try {
                 var shell=doc.createElement("div"), frame=doc.createElement("iframe");
                 var frameURL=browser.runtime.getURL("managed-player.html");
@@ -4943,8 +4965,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
                 function fail() {
                     if (!current()) return;
-                    PVI.releaseManagedVideo();
-                    PVI.show("R_load");
+                    fallback();
                 }
                 function receive(e) {
                     var d=e.data;
@@ -4979,8 +5000,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.timers.onReady = setTimeout(fail, 30000);
                 return true;
             } catch (_) {
-                PVI.releaseManagedVideo();
-                PVI.show("R_load");
+                fallback();
                 return true;
             }
         },
@@ -7376,6 +7396,9 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
 
                 url = url[1] === "/" ? PVI.httpPrepend(url) : url;
+
+                // Streaming manifests must not be fetched as image preloads.
+                if (typeof ImagusManagedVideo !== "undefined" && ImagusManagedVideo.sourceDescriptor(url)) return;
 
                 if (PVI.preloadUrlCache.has(url)) {
                     return;
