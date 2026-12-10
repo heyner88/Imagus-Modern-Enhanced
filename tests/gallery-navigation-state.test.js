@@ -59,3 +59,27 @@ for(const entry of [[["a.jpg","b.jpg"]],["#https://example.com/a.jpg"],["video.m
     assert.equal(PVI.galleryThumbnailSource(entry),null);
 }
 console.log("PASS: bounded thumbnail window and conservative image source selection");
+
+for(const [vw,vh] of [[1280,834],[1920,1080],[320,480],[600,400]]){
+    for(const width of [120,800,6000]){
+        const dock=PVI.galleryDock(width,vw,vh);
+        assert(dock.left>=0 && dock.left+dock.width<=vw);
+        assert(dock.top>=0 && dock.top+dock.height<=vh);
+        assert(dock.height<=94);
+    }
+}
+PVI.DIV={getBoundingClientRect:()=>({left:200,right:1000,top:100,bottom:700})};
+PVI.CTL.getBoundingClientRect=()=>({left:200,right:1000,top:720,bottom:814});
+PVI.TRG={IMGS_album:"test",getBoundingClientRect:()=>({left:50,right:100,top:350,bottom:400})};
+assert.equal(PVI.galleryContainsPoint(150,390),true);
+assert.equal(PVI.galleryContainsPoint(600,710),true);
+assert.equal(PVI.galleryContainsPoint(700,770),true);
+assert.equal(PVI.galleryContainsPoint(1100,770),false);
+assert.equal(PVI.galleryContainsPoint(700,850),false);
+assert.equal(PVI.galleryContainsPoint(undefined,770),false);
+PVI.stack.test=[1,["a"],["b"]];
+PVI.state=4;
+assert.equal(PVI.galleryInteractive(),true);
+cfg.hz.popupLayout="minimal";
+assert.equal(PVI.galleryInteractive(),false);
+console.log("PASS: dock viewport bounds and interactive hover corridor");
