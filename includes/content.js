@@ -1417,6 +1417,102 @@ function colorWithAlpha(value, alpha, fallback) {
             return {index:index,count:count,canPrevious:cycle || index > 1,
                 canNext:cycle || index < count,cycle:cycle};
         },
+        // Keep a bounded window around the current one-based album position.
+        galleryThumbnailWindow: function (state) {
+            if (!state) return [];
+            var size = Math.min(5,state.count), start = Math.max(1,Math.min(state.index-2,state.count-size+1));
+            return Array.from({length:size},function (_,i) { return start+i; });
+        },
+        galleryThumbnailSource: function (entry) {
+            // Album entries may contain alternative/HD URLs, videos, or audio.
+            // Never guess a thumbnail endpoint or request those alternative URLs.
+            var src = entry && entry[0];
+            if (typeof src !== "string" || src[0] === "#" ||
+                !/\.(?:avif|bmp|gif|jpe?g|png|webp)(?:[?#]|$)/i.test(src)) return null;
+            try {
+                var url = new URL(src,doc.baseURI);
+                return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+            } catch (_) { return null; }
+        },
+        clearGalleryThumbnails: function () {
+            if (!PVI.CTL_THUMBS) return;
+            PVI.CTL_THUMBS.replaceChildren();
+            PVI.CTL_THUMBS.style.setProperty("display","none","important");
+            PVI._galleryThumbnailAlbum = null;
+            PVI._galleryThumbnailKey = "";
+            PVI._galleryThumbnailLoads = false;
+            PVI._galleryThumbnailAttempts = null;
+        },
+        updateGalleryThumbnails: function (state) {
+            if (!PVI.CTL_THUMBS) return;
+            if (cfg.hz.popupLayout !== "gallery" || !state) {
+                PVI.clearGalleryThumbnails();
+                return;
+            }
+            var album = PVI.stack[PVI.TRG.IMGS_album], strip = PVI.CTL_THUMBS;
+            if (PVI._galleryThumbnailAlbum !== album) {
+                PVI.clearGalleryThumbnails();
+                PVI._galleryThumbnailAlbum = album;
+                PVI._galleryThumbnailAttempts = new Set();
+            }
+            var indices = PVI.galleryThumbnailWindow(state),
+                key = indices.join(",") + ":" + state.index + ":" + PVI._galleryThumbnailLoads;
+            if (PVI._galleryThumbnailKey === key) return;
+            PVI._galleryThumbnailKey = key;
+            // Preserve existing nodes in the moving window; never restart their
+            // image requests just because the active item changed.
+            var existing = new Map();
+            Array.from(strip.children).forEach(function (node) {
+                if (node.hasAttribute("data-gallery-index")) existing.set(Number(node.getAttribute("data-gallery-index")),node);
+            });
+            var retained = new Set(indices);
+            existing.forEach(function (node,index) { if (!retained.has(index)) node.remove(); });
+            var toggle = strip.querySelector("[data-gallery-load]");
+            if (!toggle) {
+                toggle = doc.createElement("button");
+                toggle.type = "button"; toggle.IMGS_ = true;
+                toggle.setAttribute("data-gallery-load","");
+                toggle.style.cssText = "flex:0 0 auto !important; border:1px solid #64748b !important; border-radius:5px !important; padding:4px 6px !important; background:#172033 !important; color:white !important; font:11px system-ui,sans-serif !important; cursor:pointer !important;";
+            }
+            toggle.textContent = PVI._galleryThumbnailLoads ? "Hide previews" : "Load previews";
+            toggle.title = "Preview images may load the original file; at most five new image requests per gallery session.";
+            toggle.setAttribute("aria-pressed",String(!!PVI._galleryThumbnailLoads));
+            strip.appendChild(toggle);
+            indices.forEach(function (index) {
+                var button = existing.get(index);
+                if (!button) {
+                    button = doc.createElement("button");
+                    button.type = "button"; button.IMGS_ = true;
+                    button.setAttribute("data-gallery-index",String(index));
+                    button.style.cssText = "position:relative !important; flex:0 0 44px !important; width:44px !important; height:34px !important; padding:0 !important; overflow:hidden !important; border:2px solid #64748b !important; border-radius:5px !important; background:#172033 !important; color:white !important; font:600 11px system-ui,sans-serif !important; cursor:pointer !important;";
+                    var number = doc.createElement("span");
+                    number.textContent = String(index); number.IMGS_ = true;
+                    number.style.cssText = "position:absolute !important; bottom:0 !important; left:0 !important; padding:1px 4px !important; background:rgba(15,23,42,.85) !important; color:white !important; z-index:1 !important; pointer-events:none !important;";
+                    button.appendChild(number);
+                }
+                var active = index === state.index;
+                button.setAttribute("aria-label","Go to gallery item "+index+" of "+state.count);
+                button.setAttribute("aria-current",active?"true":"false");
+                button.style.setProperty("border-color",active?"#6ea8ff":"#64748b","important");
+                var image = button.querySelector("img");
+                if (!PVI._galleryThumbnailLoads && image) image.remove();
+                if (PVI._galleryThumbnailLoads && !image) {
+                    var src = PVI.galleryThumbnailSource(album[index]), attempts = PVI._galleryThumbnailAttempts;
+                    if (src && attempts.size < 5 && !attempts.has(src)) {
+                        attempts.add(src);
+                        image = doc.createElement("img");
+                        image.IMGS_ = true; image.alt = ""; image.decoding = "async";
+                        image.referrerPolicy = "no-referrer";
+                        image.style.cssText = "display:block !important; width:100% !important; height:100% !important; object-fit:cover !important; pointer-events:none !important;";
+                        image.onerror = function () { this.remove(); };
+                        button.insertBefore(image,button.firstChild);
+                        image.src = src;
+                    }
+                }
+                strip.appendChild(button);
+            });
+            strip.style.setProperty("display","flex","important");
+        },
         clearGalleryControls: function () {
             if (PVI.CTL_GALLERY) {
                 PVI.CTL_GALLERY.style.setProperty("display","none","important");
@@ -1514,6 +1610,15 @@ function colorWithAlpha(value, alpha, fallback) {
             ctl.insertBefore(galleryCounter,ctl.firstChild);
             PVI.CTL_GALLERY = galleryCounter;
 
+            var thumbnails = doc.createElement("div");
+            thumbnails.className = "imagus-gallery-thumbnails";
+            thumbnails.IMGS_ = true;
+            thumbnails.setAttribute("role","group");
+            thumbnails.setAttribute("aria-label","Gallery thumbnail navigation");
+            thumbnails.style.cssText = "display:none !important; flex:1 1 100% !important; order:1000 !important; min-width:0 !important; max-width:100% !important; gap:4px !important; align-items:center !important; overflow-x:auto !important; padding:4px !important; background:rgba(15,23,42,.8) !important; border-radius:6px !important; box-sizing:border-box !important;";
+            ctl.appendChild(thumbnails);
+            PVI.CTL_THUMBS = thumbnails;
+
             ctl.onmousedown = function (e) {
                 PVI._toolbarPointerDown = true;
                 e.stopImmediatePropagation();
@@ -1530,6 +1635,20 @@ function colorWithAlpha(value, alpha, fallback) {
                 e.stopImmediatePropagation();
                 e.preventDefault();
 
+                var thumb = e.target.closest && e.target.closest("button[data-gallery-index],button[data-gallery-load]");
+                if (thumb && PVI.CTL_THUMBS && PVI.CTL_THUMBS.contains(thumb)) {
+                    var state = PVI.galleryState();
+                    if (!state || cfg.hz.popupLayout !== "gallery") return;
+                    if (thumb.hasAttribute("data-gallery-load")) {
+                        PVI._galleryThumbnailLoads = !PVI._galleryThumbnailLoads;
+                        PVI.updateGalleryThumbnails(state);
+                    } else {
+                        var index = Number(thumb.getAttribute("data-gallery-index"));
+                        if (Number.isInteger(index) && index >= 1 && index <= state.count)
+                            PVI.album(String(index),true);
+                    }
+                    return;
+                }
                 var action = e.target.getAttribute("data-action");
                 if (!action) return;
 
@@ -1617,6 +1736,7 @@ function colorWithAlpha(value, alpha, fallback) {
             gallery = layout === "gallery" ? PVI.galleryState() : null;
             isAlbum = !!gallery;
             PVI.updateGalleryControls(gallery);
+            PVI.updateGalleryThumbnails(gallery);
 
             for (i = 0; i < buttons.length; ++i) {
                 var action = buttons[i].getAttribute("data-action"),
@@ -4213,7 +4333,9 @@ function colorWithAlpha(value, alpha, fallback) {
             // Synchronize before media loading; existing caption and navigation
             // behavior remain unchanged in every other popup layout.
             if (!PVI.iFrame && cfg.hz.popupLayout === "gallery") {
-                PVI.updateGalleryControls(PVI.galleryState());
+                var gallery = PVI.galleryState();
+                PVI.updateGalleryControls(gallery);
+                PVI.updateGalleryThumbnails(gallery);
             }
 
             if (cfg.hz.capText) {
@@ -5101,6 +5223,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.CTL.style.setProperty("display", "none", "important");
             }
             PVI.clearGalleryControls();
+            PVI.clearGalleryThumbnails();
             PVI.DIV.style.width = PVI.DIV.style.height = "0";
 
             PVI.CNT.removeAttribute("src");
