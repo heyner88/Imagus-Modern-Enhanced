@@ -184,3 +184,22 @@ for(const [target,popup,frame,bridge,edge,outside] of [
     assert.equal(PVI.galleryContainsPoint(...edge),false);
 }
 console.log("PASS: managed streaming iframe bounds and four-direction hover corridors");
+
+PVI._managedVideo=null;
+PVI.state=4;
+cfg.hz.popupLayout="minimal";
+PVI.TRG={getBoundingClientRect:()=>({left:20,top:100,right:100,bottom:180})};
+PVI.DIV={getBoundingClientRect:()=>({left:180,top:80,right:480,bottom:280})};
+PVI.VID=PVI.CNT={getBoundingClientRect:()=>({left:180,top:80,right:480,bottom:280})};
+assert.equal(PVI.videoInteractive(),true);
+assert.equal(PVI.galleryInteractive(),true);
+assert.equal(PVI.galleryContainsPoint(140,140),true);
+assert.equal(PVI.galleryContainsPoint(495,270),true);
+assert.equal(PVI.galleryContainsPoint(600,400),false);
+PVI.CNT=PVI.IMG={};
+assert.equal(PVI.videoInteractive(),false);
+assert.equal(PVI.galleryInteractive(),false);
+PVI.CNT=PVI.VID;
+PVI.state=3;
+assert.equal(PVI.videoInteractive(),false);
+console.log("PASS: native video hover interaction independent of popup layout");

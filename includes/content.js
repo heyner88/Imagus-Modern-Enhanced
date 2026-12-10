@@ -347,6 +347,7 @@ function colorWithAlpha(value, alpha, fallback) {
         if (e.type === "mouseup") {
             if (
                 e.target !== PVI.CNT ||
+                PVI.videoInteractive() ||
                 PVI.fullZm ||
                 PVI.pinned ||
                 PVI._pinDragging ||
@@ -1422,8 +1423,12 @@ function colorWithAlpha(value, alpha, fallback) {
                 canNext:cycle || index < count,cycle:cycle};
         },
         // Keep a bounded window around the current one-based album position.
+        videoInteractive: function () {
+            return !!(PVI.state === 4 && PVI.CNT &&
+                (PVI.CNT === PVI.VID || (PVI._managedVideo && PVI.CNT === PVI._managedVideo.element)));
+        },
         galleryInteractive: function () {
-            if (PVI._managedVideo && PVI.state === 4 && PVI.CNT === PVI._managedVideo.element) return true;
+            if (PVI.videoInteractive()) return true;
             return !!(cfg.hz.popupLayout && cfg.hz.popupLayout !== "minimal" && PVI.CTL && (PVI.state === 4 || (PVI.state === 3 && PVI.CTL.parentNode === doc.documentElement && PVI.galleryState())));
         },
         galleryContainsPoint: function (x,y) {
@@ -1441,7 +1446,8 @@ function colorWithAlpha(value, alpha, fallback) {
                 var frame = shell.querySelector && shell.querySelector("iframe");
                 if (frame && frame.getBoundingClientRect) regions.push(frame.getBoundingClientRect());
             }
-            var padding = managed ? 24 : 8;
+            if (PVI.videoInteractive() && PVI.CNT.getBoundingClientRect) regions.push(PVI.CNT.getBoundingClientRect());
+            var padding = PVI.videoInteractive() ? 24 : 8;
             if (PVI.CTL_ACTION_WRAP) regions.push(PVI.CTL_ACTION_WRAP.getBoundingClientRect());
             if (PVI._actionsExpanded && PVI.CTL_ACTIONS) regions.push(PVI.CTL_ACTIONS.getBoundingClientRect());
             regions.forEach(function (r) {
@@ -1834,6 +1840,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 download:"M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",
                 fullscreen:"M8 3H3v5 M16 3h5v5 M21 16v5h-5 M3 16v5h5",
                 pin:"M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6 M12 15v6",
+                close:"M6 6l12 12 M18 6L6 18",
                 chevron:"M6 9l6 6 6-6"
             };
             var ns="http://www.w3.org/2000/svg", svg=doc.createElementNS(ns,"svg"), path=doc.createElementNS(ns,"path");
@@ -1909,6 +1916,7 @@ function colorWithAlpha(value, alpha, fallback) {
             addButton("download", "↓", "Download media");
             addButton("fullscreen", "⛶", "Toggle full zoom");
             addButton("pin", "📌 Pin", "Pin popup");
+            addButton("close", "×", "Close video preview");
 
             var actionToggle = doc.createElement("button");
             actionToggle.type = "button";
@@ -2049,6 +2057,9 @@ function colorWithAlpha(value, alpha, fallback) {
                     case "pin":
                         PVI.togglePin();
                         break;
+                    case "close":
+                        PVI.reset(true);
+                        break;
                 }
             };
 
@@ -2066,10 +2077,11 @@ function colorWithAlpha(value, alpha, fallback) {
                 dimensions;
 
             if (!PVI.CTL) return;
+            var interactiveVideo = PVI.videoInteractive();
 
             PVI.CTL.style.setProperty(
                 "display",
-                layout === "minimal" ? "none" : "flex",
+                layout === "minimal" && !interactiveVideo ? "none" : "flex",
                 "important"
             );
             buttons = PVI.CTL.querySelectorAll("button[data-action]");
@@ -2134,7 +2146,9 @@ function colorWithAlpha(value, alpha, fallback) {
                 buttons[i].style.order = order < 0 ? "999" : String(order);
 
                 var visible = order >= 0;
-                if (PVI._managedVideo && /^(?:pin|download|fullscreen)$/.test(action)) visible = false;
+                if (interactiveVideo && action === "pin") visible = true;
+                if (action === "close") visible = interactiveVideo;
+                if (PVI._managedVideo && /^(?:download|fullscreen)$/.test(action)) visible = false;
                 if (action === "prev" || action === "next") {
                     visible = visible && layout === "gallery" && isAlbum;
                     if (!visible) {
@@ -2160,9 +2174,9 @@ function colorWithAlpha(value, alpha, fallback) {
                 buttons[i].style.setProperty("grid-row",action === "prev" || action === "next" ? "1":"auto","important");
             }
 
-            PVI.setGalleryDock(layout !== "minimal");
+            PVI.setGalleryDock(layout !== "minimal" || interactiveVideo);
             PVI.positionCornerActions();
-            if (layout === "minimal") PVI.setActionsExpanded(false);
+            if (layout === "minimal" && !interactiveVideo) PVI.setActionsExpanded(false);
             if (PVI.CTL_THUMBS) {
                 PVI.CTL_THUMBS.style.setProperty("grid-row",isAlbum?"2":"auto","important");
                 PVI.CTL_THUMBS.style.setProperty("grid-column",isAlbum?"1 / -1":"auto","important");
@@ -2223,7 +2237,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
-            if (PVI._managedVideo) return; // Independent streaming pins are a later milestone.
+            // Managed streams remain in their original iframe; pin in place only.
             // Transfer eligible video immediately on the user gesture; do not
             // rely on hover movement events from the native video controls.
             if (!PVI.pinned && PVI.canDetachVideo() && PVI.createPinnedCard()) {
@@ -2244,9 +2258,9 @@ function colorWithAlpha(value, alpha, fallback) {
 
                 PVI.DIV.style.position = "fixed";
                 PVI.DIV.style.zIndex = "2147483647";
-                PVI.DIV.style.cursor = PVI.CNT === PVI.VID ? "" : "move";
+                PVI.DIV.style.cursor = PVI.videoInteractive() ? "" : "move";
                 if (PVI.CNT) {
-                    PVI.CNT.style.cursor = PVI.CNT === PVI.VID ? "" : "move";
+                    PVI.CNT.style.cursor = PVI.videoInteractive() ? "" : "move";
                 }
                 PVI.DIV.setAttribute("data-pinned", "true");
                 if (PVI.CNT === PVI.VID) {
@@ -2266,7 +2280,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 if (PVI.CNT) {
                     PVI.CNT.style.cursor = PVI.fullZm === 2 ? "grab" : "";
                 }
-                if (PVI.fullZm && PVI.CNT !== PVI.VID) {
+                if (PVI.fullZm && !PVI.videoInteractive()) {
                     PVI.fullzmtoggle(false);
                 } else {
                     PVI.show();
@@ -2784,9 +2798,9 @@ function colorWithAlpha(value, alpha, fallback) {
             win.removeEventListener("mouseup", PVI.pinDragEnd, true);
             win.removeEventListener("blur", PVI.pinDragEnd, true);
             if (PVI.pinned && PVI.DIV) {
-                PVI.DIV.style.cursor = "move";
+                PVI.DIV.style.cursor = PVI.videoInteractive() ? "" : "move";
                 if (PVI.CNT) {
-                    PVI.CNT.style.cursor = "move";
+                    PVI.CNT.style.cursor = PVI.videoInteractive() ? "" : "move";
                 }
             }
         },
@@ -4503,6 +4517,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
 
                 PVI.state = PVI.BOX === PVI.LDR ? 3 : 4;
+                if (PVI.videoInteractive()) PVI.updatePopupControls();
                 /*box = doc.activeElement;
 
 			if (box !== PVI.INP && !box.isContentEditable &&
@@ -5262,7 +5277,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     PVI.VID._controls = PVI.VID.controls;
                     PVI.VID.controls = true;
                 } else {
-                    PVI.VID.controls = PVI.fullZm ? true : PVI.VID._controls;
+                    PVI.VID.controls = true; // Interactive hover video exposes native playback controls.
                 }
 
                 var autoplay = PVI.VID.autoplay;
@@ -6799,7 +6814,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             // Crossing into the extension-owned player is not leaving the preview.
-            if (PVI._managedVideo && PVI.state === 4 && PVI.galleryContainsPoint(e.clientX,e.clientY)) return;
+            if (PVI.videoInteractive() && PVI.galleryContainsPoint(e.clientX,e.clientY)) return;
 
             // Zooming from frame in Firefox constantly flashes the image without this
             // onmouseleave is fired in Chrome when the contextmenu is being shown
@@ -7203,7 +7218,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
             }
 
-            if (PVI.pinned && PVI.CNT === PVI.VID && e && e.target) return;
+            if (PVI.pinned && PVI.videoInteractive() && e && e.target) return;
             if (PVI.pinned && PVI.fullZm && (!e || e[2] === void 0)) {
                 return;
             }
