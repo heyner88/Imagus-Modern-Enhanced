@@ -381,6 +381,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI._toolbarPointerDown = true;
             return;
         }
+        if (PVI.state === 4 && PVI.CNT === PVI.VID && e.target === PVI.VID) return;
         if (
             e.target &&
             e.target.closest &&
@@ -1694,7 +1695,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.CTL_ACTION_TOGGLE = actionToggle;
             actionWrap.onmouseenter = function () { PVI.setActionsExpanded(true); };
             actionWrap.onmouseleave = function () {
-                if (!actionWrap.contains(doc.activeElement)) PVI.setActionsExpanded(false);
+                if (!actionWrap.contains(doc.activeElement) || doc.activeElement === actionToggle) PVI.setActionsExpanded(false);
             };
             actionWrap.onfocusout = function (e) {
                 if (!actionWrap.contains(e.relatedTarget) && !actionWrap.matches(":hover")) PVI.setActionsExpanded(false);
@@ -1896,6 +1897,8 @@ function colorWithAlpha(value, alpha, fallback) {
                     action === "pan"
                 ) {
                     visible = visible && PVI.CNT === PVI.IMG;
+                } else if (action === "fullscreen" && PVI.CNT === PVI.VID) {
+                    visible = false;
                 }
 
                 buttons[i].style.setProperty("display",visible ? "inline-block" : "none","important");
