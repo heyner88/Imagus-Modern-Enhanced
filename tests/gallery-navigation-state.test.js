@@ -11,7 +11,7 @@ function element() {
 const prev=element(),next=element(),counter=element();
 const PVI={TRG:{IMGS_album:"test"},stack:{test:[1,["a",""],["b",""],["c",""]]},CTL_GALLERY:counter,CTL:{querySelector(s){return s.includes('"prev"')?prev:next;}}};
 const cfg={hz:{popupLayout:"gallery",pileCycle:false}};
-const ctx=vm.createContext({PVI,cfg});
+const ctx=vm.createContext({PVI,cfg,URL,doc:{baseURI:'https://example.com/gallery/'}});
 const start=source.indexOf("        galleryState: function ()"),end=source.indexOf("        createPopupControls: function ()",start);
 vm.runInContext("Object.assign(PVI,({"+source.slice(start,end)+"}));",ctx);
 const json=x=>JSON.parse(JSON.stringify(x));
@@ -48,3 +48,14 @@ assert.equal(PVI.galleryState(),null);
 PVI.stack.test=[1,["a"]];
 assert.equal(PVI.galleryState(),null);
 console.log("PASS: gallery counter, boundaries, cycling, reset and non-gallery isolation");
+
+assert.deepEqual(json(PVI.galleryThumbnailWindow({index:1,count:10000})),[1,2,3,4,5]);
+assert.deepEqual(json(PVI.galleryThumbnailWindow({index:5000,count:10000})),[4998,4999,5000,5001,5002]);
+assert.deepEqual(json(PVI.galleryThumbnailWindow({index:10000,count:10000})),[9996,9997,9998,9999,10000]);
+assert.deepEqual(json(PVI.galleryThumbnailWindow({index:2,count:3})),[1,2,3]);
+assert.equal(PVI.galleryThumbnailSource(["https://cdn.example.com/a.jpg?size=large"]),"https://cdn.example.com/a.jpg?size=large");
+assert.equal(PVI.galleryThumbnailSource(["relative.png"]),"https://example.com/gallery/relative.png");
+for(const entry of [[["a.jpg","b.jpg"]],["#https://example.com/a.jpg"],["video.mp4"],["sound.mp3"],["javascript:evil.jpg"],["data:image/png,x.jpg"],["file:///a.jpg"],["extensionless"],null]){
+    assert.equal(PVI.galleryThumbnailSource(entry),null);
+}
+console.log("PASS: bounded thumbnail window and conservative image source selection");
