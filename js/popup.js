@@ -56,11 +56,11 @@ var loadCurrentSiteProfile = function (tabId) {
             return;
         }
         host.textContent = result.host;
-        summary.textContent = result.configured ? "Custom profile configured" : "Using global preferences";
+        summary.textContent = result.configured ? "Custom profile configured" : result.parents.length ? "Inherited from " + result.parents[result.parents.length-1] : "Using global preferences";
         var labels = ["Disabled","Minimal","On mouseover","On page load"];
         function display(id, key, value) {
             document.getElementById(id).textContent = value +
-                (Object.prototype.hasOwnProperty.call(result.overrides,key) ? " · Custom" : " · Global");
+                (result.sources[key] === result.host ? " · Custom" : result.sources[key] ? " · " + result.sources[key] : " · Global");
         }
         display("profile_delay","delay",result.effective.delay+" ms");
         display("profile_adaptive","adaptiveHover",result.effective.adaptiveHover?"Enabled":"Disabled");

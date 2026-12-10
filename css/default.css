@@ -1836,3 +1836,15 @@ body[data-theme$="_MODERN"].maxthon section .prow.maxthon {
         justify-content: flex-start;
     }
 }
+
+#profiles_sec #site_profile_effective {
+    margin: 10px 8px;
+    padding: 10px 12px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+#profiles_sec #site_profile_filter { width: 100%; max-width: 320px; }
+#profiles_sec #site_profile_subdomains:disabled + .checkbox { opacity: .5; cursor: default; }

@@ -800,23 +800,46 @@ function normalizeSiteProfiles(value) {
             overrides.preload = source.preload;
         if (!Object.keys(overrides).length) return;
         seen.add(host);
-        profiles.push({host:host, overrides:overrides});
+        var profile = {host:host, overrides:overrides};
+        if (record.includeSubdomains === true && host.includes(".") && !/^\d+(?:\.\d+){3}$/.test(host)) profile.includeSubdomains = true;
+        profiles.push(profile);
     });
     return profiles;
 }
 
+// Resolve from global defaults through opted-in parents (least to most
+// specific), then exact host. Each property inherits independently.
+function resolveSiteProfile(globalHz, host) {
+    var profiles = Array.isArray(globalHz.siteProfiles) ? globalHz.siteProfiles : [];
+    var exact = null, parents = [];
+    profiles.forEach(function (profile) {
+        if (profile.host === host) exact = profile;
+        else if (profile.includeSubdomains === true && host.endsWith("." + profile.host)) parents.push(profile);
+    });
+    parents.sort(function (a,b) { return a.host.length - b.host.length; });
+    var effective = {}, sources = {};
+    ["delay","adaptiveHover","preload"].forEach(function (key) {
+        effective[key] = globalHz[key];
+        sources[key] = null;
+    });
+    parents.concat(exact ? [exact] : []).forEach(function (profile) {
+        Object.keys(profile.overrides).forEach(function (key) {
+            effective[key] = profile.overrides[key];
+            sources[key] = profile.host;
+        });
+    });
+    return {exact:exact,parents:parents.map(function (p) { return p.host; }),effective:effective,sources:sources};
+}
+
 function effectiveSiteHz(globalHz, senderUrl) {
     var effective = Object.assign({}, globalHz);
-    // Never deliver the user's entire list of configured hosts to content scripts.
     delete effective.siteProfiles;
     if (!Array.isArray(globalHz.siteProfiles) || !globalHz.siteProfiles.length) return effective;
     var url;
     try { url = new URL(senderUrl); } catch (_) { return effective; }
     if (url.protocol !== "http:" && url.protocol !== "https:") return effective;
     var host = url.hostname.toLowerCase().replace(/\.$/, "");
-    var match = globalHz.siteProfiles.find(function (profile) { return profile.host === host; });
-    if (match) Object.assign(effective, match.overrides);
-    return effective;
+    return Object.assign(effective, resolveSiteProfile(globalHz, host).effective);
 }
 
 var updatePrefs = (function () {
@@ -1322,11 +1345,10 @@ var onMessage = function (ev, origin, postMessage) {
                 })) {
                     e.postMessage({ok:false,error:"This hostname is not supported by site profiles."}); return;
                 }
-                var record = normalizeSiteProfiles(prefs_.hz.siteProfiles).find(function (p) { return p.host === host; });
-                var hz = effectiveSiteHz(prefs_.hz, tab.url);
-                e.postMessage({ok:true,host:host,configured:!!record,
-                    overrides:record ? record.overrides : {},
-                    effective:{delay:hz.delay,adaptiveHover:hz.adaptiveHover,preload:hz.preload}});
+                var resolved = resolveSiteProfile(prefs_.hz, host);
+                e.postMessage({ok:true,host:host,configured:!!resolved.exact,
+                    overrides:resolved.exact ? resolved.exact.overrides : {},
+                    parents:resolved.parents,sources:resolved.sources,effective:resolved.effective});
             });
             break;
 
@@ -1338,7 +1360,7 @@ var onMessage = function (ev, origin, postMessage) {
             }
             var currentProfiles = normalizeSiteProfiles(prefs_.hz.siteProfiles);
             if (msg.cmd === "site_profiles_get") {
-                e.postMessage({ok:true,profiles:currentProfiles});
+                e.postMessage({ok:true,profiles:currentProfiles,global:{delay:prefs_.hz.delay,adaptiveHover:prefs_.hz.adaptiveHover,preload:prefs_.hz.preload}});
                 break;
             }
             // Compare against the loaded list so another settings tab cannot
@@ -1358,7 +1380,7 @@ var onMessage = function (ev, origin, postMessage) {
                     e.postMessage(result);
                     return;
                 }
-                e.postMessage({ok:true,profiles:normalizeSiteProfiles(prefs_.hz.siteProfiles)});
+                e.postMessage({ok:true,profiles:normalizeSiteProfiles(prefs_.hz.siteProfiles),global:{delay:prefs_.hz.delay,adaptiveHover:prefs_.hz.adaptiveHover,preload:prefs_.hz.preload}});
             });
             break;
 

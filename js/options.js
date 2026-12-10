@@ -1190,22 +1190,51 @@ var initSiteProfiles = function (targetHost) {
         adaptive = $("site_profile_adaptive"), preload = $("site_profile_preload"),
         status = $("site_profile_status"), profiles = [], editing = null, busy = false, loaded = false;
     var preloadLabels = ["Disabled", "Minimal", "On mouseover", "On page load"];
+    var subdomains = $("site_profile_subdomains"), filter = $("site_profile_filter"),
+        globalValues = {delay:cfg.hz.delay,adaptiveHover:cfg.hz.adaptiveHover,preload:cfg.hz.preload};
+    function updatePreview() {
+        var name = host.value.trim().toLowerCase().replace(/\.$/, "");
+        var effective = Object.assign({}, globalValues), sources = {};
+        profiles.filter(function (p) {
+            return p.host !== editing && p.includeSubdomains && name.endsWith("." + p.host);
+        }).sort(function (a,b) { return a.host.length-b.host.length; }).forEach(function (p) {
+            Object.keys(p.overrides).forEach(function (k) { effective[k]=p.overrides[k]; sources[k]=p.host; });
+        });
+        if (mode.value === "override" && delay.value !== "" && delay.checkValidity()) {
+            effective.delay=Number(delay.value); sources.delay="Custom";
+        }
+        if (adaptive.value !== "inherit") { effective.adaptiveHover=adaptive.value==="on"; sources.adaptiveHover="Custom"; }
+        if (preload.value !== "inherit") { effective.preload=Number(preload.value); sources.preload="Custom"; }
+        function source(k) { return " ("+(sources[k]||"Global")+")"; }
+        $("site_profile_effective").textContent = "Effective preview: " + effective.delay+" ms"+source("delay")+
+            " · Adaptive Hover "+(effective.adaptiveHover?"On":"Off")+source("adaptiveHover")+
+            " · Preloading "+preloadLabels[effective.preload]+source("preload");
+        $("site_profile_global").textContent = "Saved global values: "+globalValues.delay+" ms · Adaptive Hover "+
+            (globalValues.adaptiveHover?"on":"off")+" · Preloading "+preloadLabels[globalValues.preload];
+    }
+    function syncScope() {
+        var name = host.value.trim().toLowerCase().replace(/\.$/, "");
+        subdomains.disabled = !name.includes(".") || /^\d+(?:\.\d+){3}$/.test(name);
+        if (subdomains.disabled) subdomains.checked=false;
+        updatePreview();
+    }
     function message(text) { status.textContent = text; }
     function lock(value) {
         busy = value;
         page.querySelectorAll("button").forEach(function (button) { button.disabled = value; });
         $("site_profile_save").disabled = value || !loaded;
     }
-    function syncDelay() { delay.disabled = mode.value !== "override"; }
+    function syncDelay() { delay.disabled = mode.value !== "override"; updatePreview(); }
     function edit(record) {
         editing = record ? record.host : null;
         var o = record ? record.overrides : {};
         host.value = editing || "";
         mode.value = o.delay === undefined ? "inherit" : "override";
-        delay.value = o.delay === undefined ? cfg.hz.delay : o.delay;
+        delay.value = o.delay === undefined ? globalValues.delay : o.delay;
+        subdomains.checked = !!(record && record.includeSubdomains);
         adaptive.value = o.adaptiveHover === undefined ? "inherit" : o.adaptiveHover ? "on" : "off";
         preload.value = o.preload === undefined ? "inherit" : String(o.preload);
-        syncDelay();
+        syncScope(); syncDelay();
     }
     // A toolbar link is only an editor selection, never a save operation.
     // Wait for the authoritative profile list before selecting an existing entry.
@@ -1220,6 +1249,7 @@ var initSiteProfiles = function (targetHost) {
         var record = profiles.find(function (p) { return p.host === value; });
         edit(record || null);
         host.value = value;
+        syncScope();
         message(record ? "Editing " + value : "New profile for " + value);
         host.focus();
     };
@@ -1232,13 +1262,15 @@ var initSiteProfiles = function (targetHost) {
             empty.textContent = "No site profiles yet. All websites inherit global preferences.";
             list.append(empty);
         }
-        profiles.forEach(function (record) {
+        var visible = profiles.filter(function (record) { return record.host.includes(filter.value.trim().toLowerCase()); });
+        if (profiles.length && !visible.length) { var emptyFilter=document.createElement("p"); emptyFilter.textContent="No matching profiles."; list.append(emptyFilter); }
+        visible.forEach(function (record) {
             var row = document.createElement("div"), info = document.createElement("div"),
                 title = document.createElement("strong"), summary = document.createElement("small"),
                 actions = document.createElement("div"), editButton = document.createElement("button"),
                 remove = document.createElement("button"), o = record.overrides;
             row.className = "site_profile_row";
-            title.textContent = record.host;
+            title.textContent = record.host + (record.includeSubdomains ? " (includes subdomains)" : "");
             summary.textContent = [
                 "Delay: " + (o.delay === undefined ? "Inherited" : o.delay + " ms"),
                 "Adaptive Hover: " + (o.adaptiveHover === undefined ? "Inherited" : o.adaptiveHover ? "On" : "Off"),
@@ -1266,7 +1298,7 @@ var initSiteProfiles = function (targetHost) {
             if (error || !result || !result.ok) {
                 lock(false); message(error || (result && result.error) || "Unable to save profiles."); return;
             }
-            profiles = result.profiles; cfg.hz.siteProfiles = profiles;
+            profiles = result.profiles; cfg.hz.siteProfiles = profiles; globalValues = result.global;
             render(); edit(null); lock(false); message("Profiles saved. Reload affected website tabs.");
         });
     }
@@ -1277,12 +1309,15 @@ var initSiteProfiles = function (targetHost) {
             if (error || !result || !result.ok) {
                 lock(false); message(error || (result && result.error) || "Unable to load profiles."); return;
             }
-            profiles = result.profiles; cfg.hz.siteProfiles = profiles; loaded = true;
+            profiles = result.profiles; cfg.hz.siteProfiles = profiles; globalValues = result.global; loaded = true;
             render(); edit(null); lock(false); message(profiles.length + " saved profiles");
             if (pendingHost) page.selectProfile(pendingHost);
         });
     }
     mode.addEventListener("change", syncDelay);
+    host.addEventListener("input", syncScope);
+    filter.addEventListener("input", render);
+    [delay,adaptive,preload,subdomains].forEach(function (field) { field.addEventListener("input",updatePreview); field.addEventListener("change",updatePreview); });
     $("site_profile_new").onclick = function () { edit(null); message("New profile"); host.focus(); };
     $("site_profile_cancel").onclick = function () { edit(null); message("Edit cancelled."); };
     $("site_profile_reload").onclick = reload;
@@ -1305,7 +1340,9 @@ var initSiteProfiles = function (targetHost) {
         if (!Object.keys(o).length) { message("Choose at least one override, or delete the profile to inherit everything."); return; }
         var next = profiles.filter(function (p) { return p.host !== editing; });
         if (next.length >= 200) { message("The maximum is 200 site profiles."); return; }
-        next.push({host:name,overrides:o});
+        var record = {host:name,overrides:o};
+        if (subdomains.checked && !subdomains.disabled) record.includeSubdomains = true;
+        next.push(record);
         persist(next);
     };
     // Prevent Enter in the standalone editor from submitting global settings.
@@ -1314,8 +1351,7 @@ var initSiteProfiles = function (targetHost) {
             event.preventDefault();
         }
     });
-    $("site_profile_global").textContent = "Saved global values at page load: " + cfg.hz.delay + " ms · Adaptive Hover " +
-        (cfg.hz.adaptiveHover ? "on" : "off") + " · Preloading " + preloadLabels[cfg.hz.preload];
+    syncScope();
     reload();
 };
 
