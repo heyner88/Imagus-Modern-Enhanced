@@ -48,7 +48,11 @@ jobs:
           python-version: '3.12'
       - uses: browser-actions/setup-firefox@v1
       - run: python -m pip install selenium==4.29.0
-      - name: Load bundled player in real Firefox
+      - name: Ensure FFmpeg streaming fixture tools
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          ffmpeg -version
+      - name: Load bundled player and play local HLS/DASH in real Firefox
         run: python ci/videojs_firefox.py dist/imagus-videojs-candidate.zip
       - uses: actions/upload-artifact@v4
         with:
