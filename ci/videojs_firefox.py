@@ -98,6 +98,22 @@ with tempfile.TemporaryDirectory() as tmp:
         assert result == dict(version="8.24.1", controls=True, css=True, moved=True, disposed=True, removed=True,
                               hls="application/x-mpegURL", dash="application/dash+xml"), result
         print("PASS: local Video.js loads under extension CSP; real player controls, relocation and disposal", result)
+        bridge = driver.execute_script("""
+            const api=ImagusManagedVideo, route='imagus://extension';
+            const svg='//data:image/svg+xml,<svg></svg>';
+            const url='https://v.redd.it/example/DASHPlaylist.mpd?token=a%2Fb';
+            const parse=(tag)=>api.communitySource(route,[svg,tag],document);
+            const supported=parse('<imagus-extension type="videojs" url="'+url+'"></imagus-extension>Caption');
+            return {supported:supported&&supported.src===url&&supported.caption==='Caption',
+                sidebar:parse('<imagus-extension type="sidebar"></imagus-extension>')===null,
+                banner:parse('<imagus-extension type="banner" url="'+url+'"></imagus-extension>')===null,
+                blob:parse('<imagus-extension type="videojs" url="blob:https://example.com/a.mpd"></imagus-extension>')===null,
+                custom:parse('<imagus-extension type="videojs" url="'+url+'" custom-style="color:red"></imagus-extension>')===null,
+                extra:parse('<imagus-extension type="videojs" url="'+url+'"></imagus-extension><imagus-extension type="sidebar"></imagus-extension>')===null,
+                gallery:api.communitySource(route,[[svg,'caption'],[svg,'caption']],document)===null};
+        """)
+        assert all(bridge.values()), bridge
+        print("PASS: community stream metadata acceptance and legacy exclusions",bridge,flush=True)
         for protocol, suffix in (("hls", "m3u8"), ("dash", "mpd")):
             url = f"http://127.0.0.1:{server.server_port}/{protocol}/video.{suffix}"
             driver.execute_script("""
