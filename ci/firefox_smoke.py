@@ -704,8 +704,17 @@ try:
         ActionChains(driver).move_to_element(driver.find_element(By.ID,"away")).perform()
         settings_wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR,'button[aria-label="Media actions"]')))
         close_video=card.find_element(By.CSS_SELECTOR,'button[aria-label="Close pinned video"]')
-        assert driver.execute_script("""const b=arguments[0],r=b.getBoundingClientRect();
-            return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));""",close_video), "Pinned video close button is obscured"
+        def close_hit(d):
+            return d.execute_script("""const b=arguments[0],r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                const describe=e=>{const c=getComputedStyle(e),q=e.getBoundingClientRect();return {tag:e.tagName,id:e.id,cls:String(e.className),z:c.zIndex,display:c.display,visibility:c.visibility,opacity:c.opacity,pointer:c.pointerEvents,rect:[q.x,q.y,q.width,q.height]};};
+                const hit=document.elementFromPoint(x,y);
+                return {ok:!!hit&&b.contains(hit),button:describe(b),card:describe(b.parentElement),viewport:[innerWidth,innerHeight],stack:document.elementsFromPoint(x,y).slice(0,8).map(describe)};""",close_video)
+        # The launcher can become hidden before the foreground popup's fade
+        # and reset finish. Wait for genuine pointer accessibility.
+        try:
+            settings_wait.until(lambda d:close_hit(d)["ok"])
+        except Exception:
+            raise AssertionError("Pinned video close hit diagnostics: "+json.dumps(close_hit(driver)))
         ActionChains(driver).move_to_element(close_video).click().perform()
         settings_wait.until(EC.staleness_of(card))
         report["checks"].append({"name":"video_independent_original_player_pin","status":"passed"})
