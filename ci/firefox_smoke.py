@@ -557,7 +557,7 @@ try:
         # Run last because the fixture deliberately changes temporary preferences.
         for n, size in enumerate([(1600,1000),(800,1200),(1200,700)],1):
             Image.new('RGB',size,(40*n,80,160)).save(root / f'gallery-{n}.jpg')
-        (root / 'gallery.html').write_text('<!doctype html><body style="padding:24px"><a id="gallery-target" href="ci-gallery-album"><img src="thumb.jpg" width="160" height="100"></a><div id="away" style="position:fixed;left:0;bottom:0;width:35px;height:35px">Away</div></body>',encoding='utf-8')
+        (root / 'gallery.html').write_text('<!doctype html><body style="padding:24px"><a id="gallery-target" href="ci-gallery-album"><img src="thumb.jpg" width="160" height="100"></a><div id="away" style="position:fixed;right:0;top:0;width:16px;height:16px">Away</div></body>',encoding='utf-8')
         (root / "ci-gallery-album").write_text("Local gallery resolver fixture",encoding="utf-8")
         fixture=driver.execute_async_script("""
             const done=arguments[arguments.length-1];
@@ -602,7 +602,10 @@ try:
             third=driver.find_element(By.CSS_SELECTOR,'button[data-gallery-index="3"]')
             ActionChains(driver).move_to_element(third).click().perform()
             settings_wait.until(lambda d:d.find_element(By.CSS_SELECTOR,".imagus-gallery-counter").text=="3 / 3")
-            ActionChains(driver).move_to_element(driver.find_element(By.ID,"away")).perform()
+            settings_wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.src.endsWith('/gallery-3.jpg')&&i.naturalWidth===1200&&i.checkVisibility())"))
+            away=driver.find_element(By.ID,"away")
+            assert driver.execute_script("const r=arguments[0].getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===arguments[0]",away), "Dismissal fixture is obscured"
+            ActionChains(driver).move_to_element(away).perform()
             settings_wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR,".imagus-gallery-counter")))
         report["checks"].append({"name":"gallery_real_hover_dock_navigation","status":"passed","geometry":geometry})
         print("Recovery qualification:",json.dumps(report["checks"]),flush=True)
