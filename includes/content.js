@@ -1515,6 +1515,78 @@ function colorWithAlpha(value, alpha, fallback) {
                 return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
             } catch (_) { return null; }
         },
+        galleryDownloadSource: function (entry) {
+            // Prefer explicitly marked HD alternatives. Never fetch thumbnails,
+            // resolve unknown endpoints, or accept executable/local URL schemes.
+            var sources = entry && entry[0];
+            if (!Array.isArray(sources)) sources = [sources];
+            var candidates = sources.filter(function (src) { return typeof src === "string" && src.length > 0; });
+            candidates = candidates.filter(function (src) { return src[0] === "#"; }).concat(candidates.filter(function (src) { return src[0] !== "#"; }));
+            for (var i=0;i<candidates.length;i++) {
+                try {
+                    var src=candidates[i].replace(/^#/,"").replace(/&amp;/g,"&");
+                    var url=new URL(src,doc.baseURI);
+                    if (/^https?:$/.test(url.protocol) && !url.username && !url.password &&
+                        /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)(?:[?#]|$)/i.test(url.href)) return url.href;
+                } catch (_) {}
+            }
+            return null;
+        },
+        gallerySelectionAction: function (action,index) {
+            var album=PVI._galleryThumbnailAlbum, state=PVI.galleryState();
+            if (!state || !album || album !== PVI.stack[PVI.TRG.IMGS_album]) return;
+            var selected=PVI._gallerySelected || (PVI._gallerySelected=new Set());
+            if (action==="mode") {
+                PVI._gallerySelecting=!PVI._gallerySelecting;
+                if (!PVI._gallerySelecting) selected.clear();
+                PVI._galleryDownloadStatus="";
+            } else if (action==="item" && PVI._gallerySelecting && Number.isInteger(index) && index>=1 && index<=state.count) {
+                if (selected.has(index)) selected.delete(index);
+                else if (selected.size<50 && PVI.galleryDownloadSource(album[index])) selected.add(index);
+                PVI._galleryDownloadStatus="";
+            } else if (action==="all" && PVI._gallerySelecting) {
+                selected.clear();
+                for (var i=1;i<=state.count && selected.size<50;i++) {
+                    if (PVI.galleryDownloadSource(album[i])) selected.add(i);
+                }
+                PVI._galleryDownloadStatus=selected.size===50?"50-item batch limit":"";
+            } else if (action==="clear") {
+                selected.clear(); PVI._galleryDownloadStatus="";
+            } else if (action==="download" && PVI._gallerySelecting && selected.size) {
+                PVI.downloadGallerySelection(album,selected);
+            }
+            PVI._galleryThumbnailKey="";
+            PVI.updateGalleryThumbnails(state);
+        },
+        downloadGallerySelection: function (album,selected) {
+            if (PVI._galleryDownloadPending) return;
+            var items=[], seen=new Set(), extensionMap=parseJSONSetting(cfg.hz.ext3,{});
+            Array.from(selected).sort(function(a,b){return a-b;}).slice(0,50).forEach(function(index){
+                var entry=album[index], url=PVI.galleryDownloadSource(entry);
+                if (!url || seen.has(url)) return;
+                seen.add(url);
+                var ext=(new URL(url).pathname.match(/\.([a-z0-9]+)$/i)||[])[1] || extensionMap.img || "jpg";
+                var caption=typeof entry[1]==="string"?entry[1]:"";
+                var filename=buildDownloadFilename(cfg.hz.downloadTemplate,{src:url},ext,index,caption) ||
+                    sanitizeDownloadPart(new URL(url).pathname.split("/").pop()) || ("image-"+index+"."+ext);
+                if (!/\.[a-z0-9]{2,5}$/i.test(filename)) filename+="."+ext;
+                items.push({url:url,filename:filename,ext:ext,priorityExt:cfg.hz.ext,
+                    mimetoext:JSON.stringify(parseJSONSetting(cfg.hz.ext2,{})),path:cfg.hz.save||""});
+            });
+            if (!items.length) return;
+            PVI._galleryDownloadPending=true;
+            PVI._galleryDownloadStatus="Submitting "+items.length+"…";
+            // Use a request-local callback: do not replace the resolver Port listener.
+            chrome.runtime.sendMessage({cmd:"downloadGalleryBatch",items:items},function(response){
+                var error=chrome.runtime.lastError;
+                if (PVI._galleryThumbnailAlbum!==album) return;
+                PVI._galleryDownloadPending=false;
+                PVI._galleryDownloadStatus=!error && response && response.accepted===items.length ?
+                    items.length+" queued" : "Download unavailable or queue busy";
+                PVI._galleryThumbnailKey="";
+                PVI.updateGalleryThumbnails(PVI.galleryState());
+            });
+        },
         clearGalleryThumbnails: function () {
             if (!PVI.CTL_THUMBS) return;
             PVI.CTL_THUMBS.replaceChildren();
@@ -1523,6 +1595,10 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI._galleryThumbnailKey = "";
             PVI._galleryThumbnailLoads = false;
             PVI._galleryThumbnailAttempts = null;
+            PVI._gallerySelecting=false;
+            PVI._gallerySelected=null;
+            PVI._galleryDownloadPending=false;
+            PVI._galleryDownloadStatus="";
         },
         updateGalleryThumbnails: function (state) {
             if (!PVI.CTL_THUMBS) return;
@@ -1559,6 +1635,25 @@ function colorWithAlpha(value, alpha, fallback) {
             toggle.title = "Preview images may load the original file; at most five new image requests per gallery session.";
             toggle.setAttribute("aria-pressed",String(!!PVI._galleryThumbnailLoads));
             strip.appendChild(toggle);
+            var selected=PVI._gallerySelected || (PVI._gallerySelected=new Set());
+            Array.from(strip.querySelectorAll("[data-gallery-select]")).forEach(function(node){node.remove();});
+            function selectionButton(action,label,disabled) {
+                var b=doc.createElement("button"); b.type="button";b.IMGS_=true;
+                b.setAttribute("data-gallery-select",action);b.textContent=label;b.disabled=!!disabled;
+                b.style.cssText="flex:0 0 auto !important;padding:5px 8px !important;border:1px solid #64748b !important;border-radius:6px !important;background:#263449 !important;color:#f1f5f9 !important;font:600 11px system-ui,sans-serif !important;cursor:pointer !important;";
+                if (b.disabled) b.style.setProperty("opacity",".45","important");
+                strip.appendChild(b);return b;
+            }
+            var mode=selectionButton("mode",PVI._gallerySelecting?"Done":"Select",false);
+            mode.setAttribute("aria-pressed",String(!!PVI._gallerySelecting));
+            if (PVI._gallerySelecting) {
+                selectionButton("all","Select all (max 50)",false);
+                selectionButton("clear","Clear",!selected.size);
+                selectionButton("download","Download "+selected.size, !selected.size || PVI._galleryDownloadPending);
+                var status=doc.createElement("span");status.setAttribute("data-gallery-select","status");status.setAttribute("role","status");
+                status.style.cssText="flex:0 0 auto !important;color:#e2e8f0 !important;font:11px system-ui,sans-serif !important;";
+                status.textContent=PVI._galleryDownloadStatus || selected.size+" selected";strip.appendChild(status);
+            }
             indices.forEach(function (index) {
                 var button = existing.get(index);
                 if (!button) {
@@ -1572,9 +1667,18 @@ function colorWithAlpha(value, alpha, fallback) {
                     button.appendChild(number);
                 }
                 var active = index === state.index;
-                button.setAttribute("aria-label","Go to gallery item "+index+" of "+state.count);
+                var selectable=PVI._gallerySelecting && !!PVI.galleryDownloadSource(album[index]);
+                button.setAttribute("aria-label",PVI._gallerySelecting ? (selectable?(selected.has(index)?"Deselect ":"Select ")+"gallery item "+index:"Item "+index+" cannot be selected") : "Go to gallery item "+index+" of "+state.count);
+                button.disabled=!!PVI._gallerySelecting && !selectable;
+                var mark=button.querySelector("[data-gallery-check]");
+                if (PVI._gallerySelecting) {
+                    button.setAttribute("aria-pressed",String(selected.has(index)));
+                    if (!mark) {mark=doc.createElement("span");mark.setAttribute("data-gallery-check","");mark.style.cssText="position:absolute !important;top:2px !important;right:2px !important;background:#172033 !important;color:white !important;border:1px solid #94a3b8 !important;border-radius:3px !important;width:14px !important;height:14px !important;line-height:13px !important;text-align:center !important;pointer-events:none !important;";button.appendChild(mark);}
+                    mark.textContent=selected.has(index)?"✓":selectable?"":"–";
+                    mark.style.setProperty("background",selected.has(index)?"#2563eb":"#172033","important");
+                } else {button.removeAttribute("aria-pressed");if(mark)mark.remove();}
                 button.setAttribute("aria-current",active?"true":"false");
-                button.style.setProperty("border-color",active?"#6ea8ff":"#64748b","important");
+                button.style.setProperty("border-color",selected.has(index)?"#60a5fa":active?"#6ea8ff":"#64748b","important");
                 var image = button.querySelector("img");
                 if (!PVI._galleryThumbnailLoads && image) image.remove();
                 if (PVI._galleryThumbnailLoads && !image) {
@@ -1815,6 +1919,8 @@ function colorWithAlpha(value, alpha, fallback) {
                 e.stopImmediatePropagation();
                 e.preventDefault();
 
+                var selection=e.target.closest && e.target.closest("button[data-gallery-select]");
+                if (selection && PVI.CTL_THUMBS.contains(selection)) { PVI.gallerySelectionAction(selection.getAttribute("data-gallery-select"));return; }
                 var thumb = e.target.closest && e.target.closest("button[data-gallery-index],button[data-gallery-load]");
                 if (thumb && PVI.CTL_THUMBS && PVI.CTL_THUMBS.contains(thumb)) {
                     var state = PVI.galleryState();
@@ -1824,8 +1930,10 @@ function colorWithAlpha(value, alpha, fallback) {
                         PVI.updateGalleryThumbnails(state);
                     } else {
                         var index = Number(thumb.getAttribute("data-gallery-index"));
-                        if (Number.isInteger(index) && index >= 1 && index <= state.count)
-                            PVI.album(String(index),true);
+                        if (Number.isInteger(index) && index >= 1 && index <= state.count) {
+                            if (PVI._gallerySelecting) PVI.gallerySelectionAction("item",index);
+                            else PVI.album(String(index),true);
+                        }
                     }
                     return;
                 }
