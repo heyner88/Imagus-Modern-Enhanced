@@ -76,6 +76,8 @@ assert.equal(PVI.galleryContainsPoint(600,710),true);
 assert.equal(PVI.galleryContainsPoint(700,770),true);
 assert.equal(PVI.galleryContainsPoint(1100,770),false);
 assert.equal(PVI.galleryContainsPoint(700,850),false);
+assert.equal(PVI.galleryContainsPoint(55,110),false);
+assert.equal(PVI.galleryContainsPoint(55,790),false);
 assert.equal(PVI.galleryContainsPoint(undefined,770),false);
 PVI.stack.test=[1,["a"],["b"]];
 PVI.state=4;
