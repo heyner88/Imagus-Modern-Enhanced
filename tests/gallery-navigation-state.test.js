@@ -157,3 +157,30 @@ assert.deepEqual(json(crowded),{left:100,top:100});
 assert.deepEqual(json(PVI.pinnedPlacement({left:-20,top:900,width:3000,height:3000},500,400,[box])),{left:0,top:0});
 assert.deepEqual(json(PVI.pinnedPlacement(preferred,1000,700,[box])),json(pos));
 console.log("PASS: pinned placement preserves existing cards, avoids available overlap, clamps and minimizes crowded overlap");
+
+const rect=(left,top,right,bottom)=>({left,top,right,bottom});
+const bounds=r=>({getBoundingClientRect:()=>r});
+PVI.CTL=null;
+PVI.CTL_ACTION_WRAP=null;
+PVI._actionsExpanded=false;
+PVI.state=4;
+cfg.hz.popupLayout="minimal";
+for(const [target,popup,frame,bridge,edge,outside] of [
+    [rect(50,300,150,400),rect(240,250,600,500),rect(240,250,680,540),[195,350],[670,530],[900,800]],
+    [rect(700,300,800,400),rect(240,250,600,500),rect(180,250,600,540),[650,350],[190,530],[20,800]],
+    [rect(300,50,400,150),rect(250,240,500,600),rect(250,240,540,680),[350,195],[530,670],[900,800]],
+    [rect(300,700,400,800),rect(250,240,500,600),rect(250,180,540,600),[350,650],[530,190],[900,20]]
+]){
+    PVI.TRG=bounds(target);
+    PVI.DIV=bounds(popup);
+    PVI.CNT={...bounds(popup),querySelector:()=>bounds(frame)};
+    PVI._managedVideo={element:PVI.CNT};
+    assert.equal(PVI.galleryInteractive(),true);
+    assert.equal(PVI.galleryContainsPoint(...bridge),true);
+    assert.equal(PVI.galleryContainsPoint(...edge),true);
+    assert.equal(PVI.galleryContainsPoint(...outside),false);
+    PVI._managedVideo=null;
+    assert.equal(PVI.galleryInteractive(),false);
+    assert.equal(PVI.galleryContainsPoint(...edge),false);
+}
+console.log("PASS: managed streaming iframe bounds and four-direction hover corridors");

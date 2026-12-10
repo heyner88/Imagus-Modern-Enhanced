@@ -1434,12 +1434,20 @@ function colorWithAlpha(value, alpha, fallback) {
             // and controls without retaining unrelated bounding-box corners.
             var points = [];
             var regions = [target,media,controls];
+            var managed = PVI._managedVideo && PVI.CNT === PVI._managedVideo.element && PVI.state === 4;
+            if (managed) {
+                var shell = PVI._managedVideo.element;
+                if (shell.getBoundingClientRect) regions.push(shell.getBoundingClientRect());
+                var frame = shell.querySelector && shell.querySelector("iframe");
+                if (frame && frame.getBoundingClientRect) regions.push(frame.getBoundingClientRect());
+            }
+            var padding = managed ? 24 : 8;
             if (PVI.CTL_ACTION_WRAP) regions.push(PVI.CTL_ACTION_WRAP.getBoundingClientRect());
             if (PVI._actionsExpanded && PVI.CTL_ACTIONS) regions.push(PVI.CTL_ACTIONS.getBoundingClientRect());
             regions.forEach(function (r) {
                 if (r.right <= r.left || r.bottom <= r.top) return;
-                points.push([r.left-8,r.top-8],[r.right+8,r.top-8],
-                    [r.right+8,r.bottom+8],[r.left-8,r.bottom+8]);
+                points.push([r.left-padding,r.top-padding],[r.right+padding,r.top-padding],
+                    [r.right+padding,r.bottom+padding],[r.left-padding,r.bottom+padding]);
             });
             if (!points.length) return false;
             points.sort(function (a,b) { return a[0]-b[0] || a[1]-b[1]; });
