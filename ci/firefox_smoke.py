@@ -699,7 +699,14 @@ try:
         ActionChains(driver).move_to_element(driver.find_element(By.ID,"ci-other-preview")).perform()
         settings_wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.src.endsWith('/original.jpg')&&i.naturalWidth>0&&i.checkVisibility())"))
         assert driver.execute_script("return arguments[0].isConnected&&arguments[0].src.endsWith('/fixture.webm')",video)
-        ActionChains(driver).move_to_element(card.find_element(By.CSS_SELECTOR,'button[aria-label="Close pinned video"]')).click().perform()
+        # The active preview has a higher stacking order than pinned cards.
+        # Dismiss it before testing the underlying player's close control.
+        ActionChains(driver).move_to_element(driver.find_element(By.ID,"away")).perform()
+        settings_wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR,'button[aria-label="Media actions"]')))
+        close_video=card.find_element(By.CSS_SELECTOR,'button[aria-label="Close pinned video"]')
+        assert driver.execute_script("""const b=arguments[0],r=b.getBoundingClientRect();
+            return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));""",close_video), "Pinned video close button is obscured"
+        ActionChains(driver).move_to_element(close_video).click().perform()
         settings_wait.until(EC.staleness_of(card))
         report["checks"].append({"name":"video_independent_original_player_pin","status":"passed"})
         driver.get(f"http://127.0.0.1:{server.server_port}/index.html")
