@@ -4948,8 +4948,16 @@ function colorWithAlpha(value, alpha, fallback) {
                     if (!shell.naturalWidth || !shell.naturalHeight) { fail(); return; }
                     clearTimeout(PVI.timers.onReady);
                     PVI.assign_src();
+                });
+                // Start buffering/playback without waiting for loadeddata in a hidden popup.
+                player.preload("auto");
+                if (cfg.hz.mediaVolume === 0) player.muted(true);
+                player.ready(function () {
+                    if (!current()) return;
                     var playing = player.play();
-                    if (playing && playing.catch) playing.catch(function () {});
+                    if (playing && playing.catch) playing.catch(function (error) {
+                        if (current()) console.warn("Imagus managed playback:", error);
+                    });
                 });
                 PVI.timers.onReady = setTimeout(fail, 30000);
                 return true;
