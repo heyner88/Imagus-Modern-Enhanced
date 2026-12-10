@@ -68,6 +68,9 @@ for(const [vw,vh] of [[1280,834],[1920,1080],[320,480],[600,400]]){
         assert(dock.height<=94);
     }
 }
+assert.equal(PVI.galleryDock(800,1280,900,false,400).top,406);
+assert.equal(PVI.galleryDock(800,1280,900,false,850).top,800);
+assert.equal(PVI.galleryDock(800,1280,900,true,400).top,894);
 PVI.DIV={getBoundingClientRect:()=>({left:200,right:1000,top:100,bottom:700})};
 PVI.CTL.getBoundingClientRect=()=>({left:200,right:1000,top:720,bottom:814});
 PVI.TRG={IMGS_album:"test",getBoundingClientRect:()=>({left:50,right:100,top:350,bottom:400})};
