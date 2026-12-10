@@ -9,10 +9,13 @@ for(const file of ["ci/vendor-videojs.sh","ci/package-videojs-candidate.sh"]){
     assert.equal(result.status,0,result.stderr);
 }
 const env={...process.env};
-delete env.VIDEOJS_EXPECTED_INTEGRITY;
+env.VIDEOJS_EXPECTED_INTEGRITY="sha512-invalid";
 const rejected=spawnSync("bash",[path.join(root,"ci/vendor-videojs.sh")],{env,encoding:"utf8",timeout:5000});
 assert.equal(rejected.status,1);
-assert.match(rejected.stderr,/Missing reviewed Video.js SHA-512 integrity/);
+assert.match(rejected.stderr,/Video.js integrity override does not match pinned digest/);
+const pinned=spawnSync("bash",[path.join(root,"ci/vendor-videojs.sh"),"--print-integrity"],{encoding:"utf8",env:{...env,VIDEOJS_EXPECTED_INTEGRITY:""}});
+assert.equal(pinned.status,0,pinned.stderr);
+assert.match(pinned.stdout.trim(),/^sha512-[A-Za-z0-9+/]{86}==$/);
 const vendor=fs.readFileSync(path.join(root,"ci/vendor-videojs.sh"),"utf8");
 assert(vendor.indexOf("Video.js archive integrity mismatch")<vendor.indexOf("tar -xzf"));
 assert.match(vendor,/sha256sum -c SHA256SUMS/);
