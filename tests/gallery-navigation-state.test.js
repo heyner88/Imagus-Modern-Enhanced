@@ -66,6 +66,8 @@ for(const [vw,vh] of [[1280,834],[1920,1080],[320,480],[600,400]]){
         assert(dock.left>=0 && dock.left+dock.width<=vw);
         assert(dock.top>=0 && dock.top+dock.height<=vh);
         assert(dock.height<=94);
+        assert(dock.width<=640);
+        assert(Math.abs(dock.left-(vw-dock.width)/2)<=1);
     }
 }
 assert.equal(PVI.galleryDock(800,1280,900,false,400).top,406);
