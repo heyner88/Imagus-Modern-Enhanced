@@ -16,6 +16,22 @@
             return type?{src:input,type:type}:null;
         } catch (_) {return null;}
     }
+    // Community [Extension] handoff: a placeholder and a leading metadata tag.
+    // Parse in an inert template; never attach or execute the supplied markup.
+    function communitySource(route,data,doc) {
+        if(route!=="imagus://extension" || !Array.isArray(data) || data.length!==2 ||
+            typeof data[0]!=="string" || !/^(?:\/\/)?data:image\/svg\+xml,/i.test(data[0]) ||
+            typeof data[1]!=="string" || !/^<imagus-extension\s/i.test(data[1])) return null;
+        var match=/^(<imagus-extension\s[^>]*><\/imagus-extension>)([\s\S]*)$/i.exec(data[1]);
+        if(!match || /<\/?imagus-extension\b/i.test(match[2])) return null;
+        var t=doc.createElement("template");
+        t.innerHTML=match[1];
+        var e=t.content.firstElementChild;
+        if(!e || e.localName!=="imagus-extension" || e.getAttribute("type")!=="videojs" ||
+            e.attributes.length!==2 || !e.hasAttribute("url") || e.childNodes.length) return null;
+        var source=sourceDescriptor(e.getAttribute("url"));
+        return source?{src:source.src,caption:match[2]}:null;
+    }
     function create(host,input,options) {
         var source=sourceDescriptor(input);
         if(!source||!host||typeof root.videojs!=="function") return null;
@@ -46,7 +62,7 @@
                 }};
         } catch(error){dispose();throw error;}
     }
-    var api={sourceDescriptor:sourceDescriptor,create:create};
+    var api={sourceDescriptor:sourceDescriptor,communitySource:communitySource,create:create};
     if(typeof module==="object"&&module.exports) module.exports=api;
     else root.ImagusManagedVideo=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
