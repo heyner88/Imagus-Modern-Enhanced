@@ -1466,7 +1466,7 @@ function colorWithAlpha(value, alpha, fallback) {
             return {width:panelWidth,height:panelHeight,
                 left:Math.max(6,Math.round((viewportWidth-panelWidth)/2)),top:top};
         },
-        setGalleryDock: function (active) {
+        setGalleryDock: function (active, settled) {
             if (!PVI.CTL) return;
             var ctl = PVI.CTL, parent = active ? doc.documentElement : PVI.DIV;
             if (ctl.parentNode !== parent) parent.appendChild(ctl);
@@ -1487,6 +1487,22 @@ function colorWithAlpha(value, alpha, fallback) {
                         if (PVI.CAP && PVI.CAP.getClientRects().length) {
                             mediaBottom = Math.max(mediaBottom,PVI.CAP.getBoundingClientRect().bottom);
                         }
+                    }
+                }
+                // Entrance scale and geometry transitions can make the initial
+                // client rect smaller than the final image. Reconcile once after
+                // the animation, using the existing reset-managed timer registry.
+                if (!settled && PVI.timers) {
+                    clearTimeout(PVI.timers.galleryDockSettle);
+                    if (Number.isFinite(mediaBottom) && PVI.anim && PVI.anim.maxDelay) {
+                        var target = PVI.TRG, popup = PVI.DIV;
+                        PVI.timers.galleryDockSettle = setTimeout(function () {
+                            delete PVI.timers.galleryDockSettle;
+                            if (PVI.TRG === target && PVI.DIV === popup && PVI.state === 4 &&
+                                !PVI.fullZm && cfg.hz.popupLayout === "gallery" && PVI.galleryState()) {
+                                PVI.setGalleryDock(true,true);
+                            }
+                        },PVI.anim.maxDelay+50);
                     }
                 }
                 var dock = PVI.galleryDock(winW,winW,winH,compact,mediaBottom);
