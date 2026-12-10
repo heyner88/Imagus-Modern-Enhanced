@@ -2215,7 +2215,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.pinned = !PVI.pinned;
             // Keep live media and non-reloadable image sources in the viewer.
             // Snapshot cards are only safe for decoded, ordinary HTTP images.
-            PVI._pinRetainLive = PVI.pinned && !PVI.canSnapshotImage();
+            PVI._pinRetainLive = PVI.pinned && !PVI.canSnapshotImage() && !PVI.canDetachVideo();
             if (PVI.pinned) {
                 if (PVI.timers.m_move) {
                     win.cancelAnimationFrame(PVI.timers.m_move);
@@ -2319,6 +2319,8 @@ function colorWithAlpha(value, alpha, fallback) {
         },
         removePinnedCard: function (card) {
             if (card._endPinDrag) card._endPinDrag();
+            var video=card.querySelector("video");
+            if (video) {video.pause();video.removeAttribute("src");video.load();}
             card.remove();
             PVI.pins = PVI.pins.filter(function (item) { return item !== card; });
             if (!PVI.pins.length) {
@@ -2332,16 +2334,17 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
-            image = card.querySelector("img");
+            image = card.querySelector("img,video");
             src = image && image.src;
             if (!src) {
                 return;
             }
 
             rect = card.getBoundingClientRect();
+            var mediaWidth=image.videoWidth || image.naturalWidth,mediaHeight=image.videoHeight || image.naturalHeight;
             ratio =
-                (image.naturalWidth && image.naturalHeight
-                    ? image.naturalHeight / image.naturalWidth
+                (mediaWidth && mediaHeight
+                    ? mediaHeight / mediaWidth
                     : rect.height / Math.max(1, rect.width)) || 1;
 
             if (action === "zoomOut" || action === "zoomIn") {
@@ -2424,23 +2427,77 @@ function colorWithAlpha(value, alpha, fallback) {
                 !/\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:[?#]|$)/i.test(image.currentSrc || image.src || "") &&
                 !(PVI.VID && PVI.VID.src && PVI.VID.style.display !== "none"));
         },
+        canDetachVideo: function () {
+            var video=PVI.VID;
+            if (!video || PVI.CNT!==video || video.localName!=="video" ||
+                video.readyState<2 || !video.videoWidth || !Number.isFinite(video.duration) ||
+                video.duration<=0 || video.srcObject || video.mediaKeys ||
+                video.parentNode!==PVI.DIV || (video.querySelector && video.querySelector("source"))) return false;
+            try {
+                var url=new URL(video.currentSrc || video.src);
+                return /^https?:$/.test(url.protocol) && !url.username && !url.password &&
+                    /\.(?:mp4|webm|m4v|mov|ogv)$/i.test(url.pathname);
+            } catch (_) {return false;}
+        },
+        detachPinnedVideo: function (card,video) {
+            // Keep the actual player, not a second network-backed copy.
+            var replacement=doc.createElement("video");
+            replacement.IMGS_=replacement.IMGS_c=true;
+            replacement.style.cssText=video.style.cssText;
+            replacement.style.display="none";
+            replacement.style.cursor="";
+            replacement.volume=cfg.hz.mediaVolume/100;
+            replacement.autoplay=true;
+            replacement.playsInline=true;
+            replacement.disablePictureInPicture=false;
+            replacement.addEventListener("loadeddata",PVI.content_onready);
+            replacement.addEventListener("error",PVI.content_onerror,true);
+            if (cfg.hz.thumbAsBG || cfg.hz.history) replacement.addEventListener("canplay",PVI.content_onload);
+            var playing=!video.paused, time=video.currentTime;
+            video.removeEventListener("loadeddata",PVI.content_onready);
+            video.removeEventListener("error",PVI.content_onerror,true);
+            video.removeEventListener("canplay",PVI.content_onload);
+            PVI.DIV.appendChild(replacement);
+            PVI.VID=PVI.CNT=replacement;
+            PVI._pinVideoControls=null;
+            card.insertBefore(video,card.firstChild);
+            // Native video controls establish their own stacking context in
+            // Firefox. Keep the entire player below the card's corner buttons.
+            video.style.setProperty("position","absolute","important");
+            video.style.setProperty("inset","0","important");
+            video.style.setProperty("z-index","0","important");
+            video.controls=true;
+            video.autoplay=false;
+            // Some engines pause on reparenting. Restore intent, never create
+            // another source request explicitly; native controls remain available.
+            if (Number.isFinite(time) && Math.abs(video.currentTime-time)>0.5) {
+                try {video.currentTime=time;} catch (_) {}
+            }
+            if (playing && video.paused) {
+                var resume=video.play();
+                if (resume && resume.catch) resume.catch(function(){});
+            }
+        },
         createPinnedCard: function () {
             var src, rect, card, image, close, toolbar, drag, launcher;
 
-            if (PVI.state !== 4 || !PVI.canSnapshotImage()) {
+            var isVideo=PVI.canDetachVideo();
+            if (PVI.state !== 4 || (!isVideo && !PVI.canSnapshotImage())) {
                 return false;
             }
 
             src = PVI.CNT.currentSrc || PVI.CNT.src;
             rect = PVI.DIV.getBoundingClientRect();
             card = doc.createElement("div");
-            image = doc.createElement("img");
+            image = isVideo ? PVI.VID : doc.createElement("img");
             close = doc.createElement("button");
 
             card.className = "imagus-pinned-card";
             card.tabIndex = 0;
             card.setAttribute("role", "group");
-            card.setAttribute("aria-label", "Pinned image. Arrow keys move; Escape closes.");
+            var mediaLabel=isVideo?"video":"image";
+            card.setAttribute("data-pin-media",mediaLabel);
+            card.setAttribute("aria-label", "Pinned "+mediaLabel+". "+(isVideo?"Alt-drag or arrow keys move; ":"Arrow keys move; ")+"Escape closes.");
             card.IMGS_ = card.IMGS_c = true;
             card.style.cssText =
                 "position:fixed !important; left:" +
@@ -2455,21 +2512,21 @@ function colorWithAlpha(value, alpha, fallback) {
                 ++PVI.pinZ +
                 " !important; overflow:hidden !important; box-sizing:border-box !important; background:#111827 !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:8px !important; box-shadow:0 12px 36px rgba(15,23,42,.28) !important; cursor:move !important; pointer-events:auto !important;";
 
-            image.addEventListener("error",function () { PVI.removePinnedCard(card); },{once:true});
-            image.src = src;
-            image.alt = "Pinned image";
+            card.style.setProperty("isolation","isolate","important");
+            if (!isVideo) image.addEventListener("error",function () { PVI.removePinnedCard(card); },{once:true});
+            if (!isVideo) {image.src = src; image.alt = "Pinned image";}
             image.draggable = false;
             image.filename = PVI.CNT.filename || "";
             image._pinCaption = (PVI.TRG && PVI.TRG.IMGS_caption) || "";
             image.style.cssText =
                 "display:block !important; width:100% !important; height:100% !important; object-fit:" +
                 (cfg.hz.displayFit || "contain") +
-                " !important; user-select:none !important; pointer-events:none !important;";
+                " !important; user-select:none !important; pointer-events:"+(isVideo?"auto":"none")+" !important;";
 
             close.type = "button";
             close.textContent = "×";
-            close.title = "Close pinned image";
-            close.setAttribute("aria-label", "Close pinned image");
+            close.title = "Close pinned "+mediaLabel;
+            close.setAttribute("aria-label",close.title);
             close.style.cssText =
                 "position:absolute !important; top:6px !important; right:6px !important; z-index:1 !important; width:26px !important; height:26px !important; padding:0 !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:6px !important; background:rgba(15,23,42,.78) !important; color:#fff !important; cursor:pointer !important; font:600 18px/22px system-ui,sans-serif !important;";
 
@@ -2477,8 +2534,8 @@ function colorWithAlpha(value, alpha, fallback) {
             launcher.type = "button";
             launcher.className = "imagus-pinned-card-toggle";
             launcher.IMGS_ = true;
-            launcher.title = "Pinned image actions";
-            launcher.setAttribute("aria-label","Pinned image actions");
+            launcher.title = "Pinned "+mediaLabel+" actions";
+            launcher.setAttribute("aria-label",launcher.title);
             launcher.setAttribute("aria-expanded","false");
             PVI.styleMediaButton(launcher);
             launcher.style.cssText += "position:absolute !important;top:6px !important;right:38px !important;z-index:2 !important;width:26px !important;min-width:26px !important;height:26px !important;padding:0 !important;border-radius:50% !important;";
@@ -2490,7 +2547,7 @@ function colorWithAlpha(value, alpha, fallback) {
             toolbar.style.cssText =
                 "position:absolute !important; top:38px !important; right:6px !important; width:max-content !important; max-width:calc(100% - 12px) !important; max-height:calc(100% - 44px) !important; overflow:auto !important; z-index:2 !important; display:none !important; flex-direction:column !important; gap:4px !important; padding:6px !important; box-sizing:border-box !important; border:1px solid #475569 !important; border-radius:10px !important; background:#111827 !important; pointer-events:auto !important;";
             toolbar.setAttribute("role","group");
-            toolbar.setAttribute("aria-label","Pinned image actions");
+            toolbar.setAttribute("aria-label",launcher.title);
             function setExpanded(open) {
                 launcher.setAttribute("aria-expanded",String(open));
                 toolbar.style.setProperty("display",open?"flex":"none","important");
@@ -2521,7 +2578,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     icon = definition[1],
                     label = definition[2];
 
-                if (order < 0) {
+                if (order < 0 || (isVideo && action==="download")) {
                     return;
                 }
 
@@ -2573,6 +2630,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 card.style.setProperty("z-index", String(++PVI.pinZ), "important");
                 if (
                     e.button !== 0 ||
+                    (isVideo && e.target===image && !e.altKey) ||
                     e.target === close ||
                     e.target === launcher || launcher.contains(e.target) ||
                     (e.target.closest &&
@@ -2626,11 +2684,12 @@ function colorWithAlpha(value, alpha, fallback) {
                 e.preventDefault();
             };
 
-            card.appendChild(image);
+            if (!isVideo) card.appendChild(image);
             card.appendChild(close);
             card.appendChild(launcher);
             card.appendChild(toolbar);
             doc.documentElement.appendChild(card);
+            if (isVideo) PVI.detachPinnedVideo(card,image);
             PVI.resizePinnedCard(card, rect.width, rect.height);
             var placement=PVI.pinnedPlacement(card.getBoundingClientRect(),winW,winH,
                 PVI.pins.map(function(item){return item.getBoundingClientRect();}));
@@ -7005,7 +7064,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.DIV &&
                 !PVI.DIV.contains(e.target) &&
                 !(PVI.CTL && PVI.CTL.contains(e.target)) &&
-                PVI.CNT === PVI.IMG && e.target !== PVI.TRG
+                (PVI.CNT === PVI.IMG || PVI.CNT === PVI.VID) && e.target !== PVI.TRG
             ) {
                 if (!PVI._pinRetainLive && PVI.createPinnedCard()) {
                     PVI.pinned = false;

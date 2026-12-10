@@ -690,18 +690,34 @@ try:
         ActionChains(driver).move_to_element(pin).click().perform()
         settings_wait.until(lambda d:d.execute_script("return !!document.querySelector('[data-pinned=true] video[data-ci-player=original]')"))
         ActionChains(driver).move_to_element(driver.find_element(By.ID,"away")).perform()
-        time.sleep(.5)
-        assert driver.execute_script("return arguments[0].isConnected&&arguments[0].checkVisibility()&&arguments[0].src.endsWith('/fixture.webm')",video)
-        assert not driver.find_elements(By.CSS_SELECTOR,".imagus-pinned-card"), "Video converted into image card"
-        assert driver.execute_script("return arguments[0].controls",video)
-        if not driver.find_element(By.CSS_SELECTOR,".imagus-media-actions").is_displayed():
-            ActionChains(driver).move_to_element(toggle).click().perform()
-        pin=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]')))
-        ActionChains(driver).move_to_element(pin).click().perform()
-        settings_wait.until(lambda d:d.execute_script("return !document.querySelector('[data-pinned=true]')"))
+        card=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-pinned-card[data-pin-media="video"]')))
+        assert driver.execute_script("return arguments[0].contains(arguments[1])&&arguments[1].controls&&arguments[1].src.endsWith('/fixture.webm')",card,video)
+        assert driver.execute_script("return document.querySelector('[data-pinned=true]')===null")
+        assert driver.execute_script("return arguments[0].querySelector('video[data-ci-player=original]')===arguments[1]",card,video)
+        # Preview another image while the detached original video remains alive.
+        driver.execute_script("""const a=document.createElement('a');a.id='ci-other-preview';a.href='/original.jpg';a.style.cssText='position:fixed;left:8px;bottom:8px';const img=document.createElement('img');img.src='/thumb.jpg';img.width=80;a.appendChild(img);document.body.appendChild(a);""")
+        ActionChains(driver).move_to_element(driver.find_element(By.ID,"ci-other-preview")).perform()
+        settings_wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.src.endsWith('/original.jpg')&&i.naturalWidth>0&&i.checkVisibility())"))
+        assert driver.execute_script("return arguments[0].isConnected&&arguments[0].src.endsWith('/fixture.webm')",video)
+        # The active preview has a higher stacking order than pinned cards.
+        # Dismiss it before testing the underlying player's close control.
         ActionChains(driver).move_to_element(driver.find_element(By.ID,"away")).perform()
         settings_wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR,'button[aria-label="Media actions"]')))
-        report["checks"].append({"name":"video_collapsible_actions_and_live_player_pin","status":"passed"})
+        close_video=card.find_element(By.CSS_SELECTOR,'button[aria-label="Close pinned video"]')
+        def close_hit(d):
+            return d.execute_script("""const b=arguments[0],r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                const describe=e=>{const c=getComputedStyle(e),q=e.getBoundingClientRect();return {tag:e.tagName,id:e.id,cls:String(e.className),z:c.zIndex,display:c.display,visibility:c.visibility,opacity:c.opacity,pointer:c.pointerEvents,rect:[q.x,q.y,q.width,q.height]};};
+                const hit=document.elementFromPoint(x,y);
+                return {ok:!!hit&&b.contains(hit),button:describe(b),card:describe(b.parentElement),viewport:[innerWidth,innerHeight],stack:document.elementsFromPoint(x,y).slice(0,8).map(describe)};""",close_video)
+        # The launcher can become hidden before the foreground popup's fade
+        # and reset finish. Wait for genuine pointer accessibility.
+        try:
+            settings_wait.until(lambda d:close_hit(d)["ok"])
+        except Exception:
+            raise AssertionError("Pinned video close hit diagnostics: "+json.dumps(close_hit(driver)))
+        ActionChains(driver).move_to_element(close_video).click().perform()
+        settings_wait.until(EC.staleness_of(card))
+        report["checks"].append({"name":"video_independent_original_player_pin","status":"passed"})
         driver.get(f"http://127.0.0.1:{server.server_port}/index.html")
         # The isolated Sieve set retains a dedicated direct image rule below.
         ActionChains(driver).move_to_element(driver.find_element(By.CSS_SELECTOR,"#target img")).perform()
