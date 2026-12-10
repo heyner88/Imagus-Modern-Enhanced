@@ -9,6 +9,10 @@
             if(!/^https?:$/.test(u.protocol)||u.username||u.password) return null;
             var type=/\.m3u8$/i.test(u.pathname)?"application/x-mpegURL":
                 /\.mpd$/i.test(u.pathname)?"application/dash+xml":null;
+            // Explicit sieve format markers only; never infer from arbitrary query values.
+            if(!type && /^#(?:m3u8|mpd)$/i.test(u.hash) && !/\.(?:mp4|webm|m4v|mov|jpg|jpeg|png|gif|webp|avif)$/i.test(u.pathname)) {
+                type=u.hash.toLowerCase()==="#mpd"?"application/dash+xml":"application/x-mpegURL";
+            }
             return type?{src:input,type:type}:null;
         } catch (_) {return null;}
     }
