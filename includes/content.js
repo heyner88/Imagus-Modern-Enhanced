@@ -385,6 +385,8 @@ function colorWithAlpha(value, alpha, fallback) {
         }
         if (PVI._actionsExpanded) PVI.setActionsExpanded(false);
         if (PVI._managedVideo && PVI._managedVideo.element.contains(e.target)) return;
+        var legacyPlayer=PVI.legacyVideoPlayer();
+        if (legacyPlayer && legacyPlayer.contains(e.target)) return;
         if (PVI.state === 4 && PVI.CNT === PVI.VID && e.target === PVI.VID) return;
         if (
             e.target &&
@@ -397,7 +399,7 @@ function colorWithAlpha(value, alpha, fallback) {
         if (
             e.button === 0 &&
             PVI.pinned &&
-            PVI.CNT === PVI.IMG &&
+            PVI.CNT === PVI.IMG && !PVI.videoInteractive() &&
             PVI.state === 4 &&
             PVI.DIV &&
             PVI.DIV.contains(e.target)
@@ -1424,9 +1426,41 @@ function colorWithAlpha(value, alpha, fallback) {
                 canNext:cycle || index < count,cycle:cycle};
         },
         // Keep a bounded window around the current one-based album position.
+        legacyVideoPlayer: function () {
+            if (!PVI.DIV || !PVI.DIV.querySelector || PVI.CNT !== PVI.IMG) return null;
+            var player=PVI.DIV.querySelector("#imagus-extension.imagus-videojs");
+            return player && player.parentNode===PVI.DIV && player.querySelector("video.vjs-tech") ? player : null;
+        },
+        syncLegacyVideo: function () {
+            var player=PVI.legacyVideoPlayer();
+            if (!player || PVI.state!==4) return;
+            player.style.setProperty("pointer-events","auto","important");
+            player.style.setProperty("cursor","auto","important");
+            player.style.setProperty("z-index","1","important");
+            var video=player.querySelector("video.vjs-tech");
+            video.style.setProperty("pointer-events","auto","important");
+            video.style.setProperty("cursor","auto","important");
+            // Scope the changes to this community overlay, not the site's players.
+            if (PVI.pinned) PVI._pinRetainLive=true;
+            PVI.updatePopupControls();
+        },
+        watchLegacyVideo: function () {
+            if (PVI._legacyVideoObserver || !win.MutationObserver || !PVI.DIV) return;
+            PVI._legacyVideoObserver=new win.MutationObserver(function(records){
+                // Only react to insertion/removal of the specific player or its video.
+                if(records.some(function(r){
+                    return Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).some(function(n){
+                        return n.nodeType===1 && (n.id==="imagus-extension" ||
+                            (n.matches && n.matches("video.vjs-tech")) ||
+                            (n.querySelector && n.querySelector("video.vjs-tech")));
+                    });
+                })) PVI.syncLegacyVideo();
+            });
+            PVI._legacyVideoObserver.observe(PVI.DIV,{childList:true,subtree:true});
+        },
         videoInteractive: function () {
             return !!(PVI.state === 4 && PVI.CNT &&
-                (PVI.CNT === PVI.VID || (PVI._managedVideo && PVI.CNT === PVI._managedVideo.element)));
+                (PVI.CNT === PVI.VID || (PVI._managedVideo && PVI.CNT === PVI._managedVideo.element) || PVI.legacyVideoPlayer()));
         },
         galleryInteractive: function () {
             if (PVI.videoInteractive()) return true;
@@ -1448,6 +1482,8 @@ function colorWithAlpha(value, alpha, fallback) {
                 if (frame && frame.getBoundingClientRect) regions.push(frame.getBoundingClientRect());
             }
             if (PVI.videoInteractive() && PVI.CNT.getBoundingClientRect) regions.push(PVI.CNT.getBoundingClientRect());
+            var legacy=PVI.legacyVideoPlayer();
+            if (legacy) regions.push(legacy.getBoundingClientRect());
             var padding = PVI.videoInteractive() ? 24 : 8;
             if (PVI.CTL_ACTION_WRAP) regions.push(PVI.CTL_ACTION_WRAP.getBoundingClientRect());
             if (PVI._actionsExpanded && PVI.CTL_ACTIONS) regions.push(PVI.CTL_ACTIONS.getBoundingClientRect());
@@ -2103,7 +2139,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 dimensions;
 
             if (!PVI.CTL) return;
-            var interactiveVideo = PVI.videoInteractive();
+            var interactiveVideo = PVI.videoInteractive(), legacyPlayer=PVI.legacyVideoPlayer();
             if (PVI.CTL_VIDEO_CHROME) {
                 PVI.CTL_VIDEO_CHROME.style.setProperty("display",interactiveVideo && PVI.pinned?"flex":"none","important");
                 if (interactiveVideo) {
@@ -2185,7 +2221,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 var visible = order >= 0;
                 if (interactiveVideo && action === "pin") visible = true;
                 if (action === "close") visible = interactiveVideo;
-                if (PVI._managedVideo && /^(?:download|fullscreen)$/.test(action)) visible = false;
+                if ((PVI._managedVideo || legacyPlayer) && /^(?:download|fullscreen|open|copy)$/.test(action)) visible = false;
                 if (action === "prev" || action === "next") {
                     visible = visible && layout === "gallery" && isAlbum;
                     if (!visible) {
@@ -2200,7 +2236,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     action === "zoomIn" ||
                     action === "pan"
                 ) {
-                    visible = visible && PVI.CNT === PVI.IMG;
+                    visible = visible && PVI.CNT === PVI.IMG && !interactiveVideo;
                 } else if (action === "fullscreen" && PVI.CNT === PVI.VID) {
                     visible = false;
                 }
@@ -2496,7 +2532,7 @@ function colorWithAlpha(value, alpha, fallback) {
         },
         canSnapshotImage: function () {
             var image = PVI.CNT;
-            return !!(image && image === PVI.IMG && image.localName === "img" &&
+            return !!(!PVI.legacyVideoPlayer() && image && image === PVI.IMG && image.localName === "img" &&
                 image.complete && image.naturalWidth > 0 && /^https?:\/\//i.test(image.currentSrc || image.src || "") &&
                 !/\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:[?#]|$)/i.test(image.currentSrc || image.src || "") &&
                 !(PVI.VID && PVI.VID.src && PVI.VID.style.display !== "none"));
@@ -4557,7 +4593,11 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
 
                 PVI.state = PVI.BOX === PVI.LDR ? 3 : 4;
-                if (PVI.videoInteractive()) PVI.updatePopupControls();
+                if (PVI.state===4) {
+                    PVI.watchLegacyVideo();
+                    if (PVI.legacyVideoPlayer()) PVI.syncLegacyVideo();
+                    else if (PVI.videoInteractive()) PVI.updatePopupControls();
+                }
                 /*box = doc.activeElement;
 
 			if (box !== PVI.INP && !box.isContentEditable &&
@@ -5896,6 +5936,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI._toolbarActive = false;
             PVI.pinned = false;
             PVI._pinRetainLive = false;
+            if (PVI._legacyVideoObserver) {PVI._legacyVideoObserver.disconnect();PVI._legacyVideoObserver=null;}
             if (PVI.CTL_VIDEO_CHROME) PVI.CTL_VIDEO_CHROME.style.setProperty("display","none","important");
             PVI.DIV.style.removeProperty("pointer-events");
             if (PVI.VID && typeof PVI._pinVideoControls === "boolean") PVI.VID.controls = PVI._pinVideoControls;
