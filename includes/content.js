@@ -1616,6 +1616,7 @@ function colorWithAlpha(value, alpha, fallback) {
         },
         positionCornerActions: function () {
             if (!PVI.CTL_ACTION_WRAP || !PVI.DIV) return;
+            // Fixed launcher uses the viewport even when the media is transformed.
             var r = PVI.DIV.getBoundingClientRect();
             var right = Math.max(6, Math.min(winW-42,winW-r.right+8));
             var top = Math.max(6, Math.min(winH-42,r.top+8));
@@ -1992,6 +1993,10 @@ function colorWithAlpha(value, alpha, fallback) {
                     PVI.CNT.style.cursor = PVI.CNT === PVI.VID ? "" : "move";
                 }
                 PVI.DIV.setAttribute("data-pinned", "true");
+                if (PVI.CNT === PVI.VID) {
+                    PVI._pinVideoControls = PVI.VID.controls;
+                    PVI.VID.controls = true;
+                }
             } else {
                 PVI.pinDragEnd();
                 win.removeEventListener("mousemove", PVI.pinDragMove, true);
@@ -1999,6 +2004,8 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI._pinDragging = false;
                 PVI._pinDrag = null;
                 PVI.DIV.removeAttribute("data-pinned");
+                if (PVI.CNT === PVI.VID && typeof PVI._pinVideoControls === "boolean") PVI.VID.controls = PVI._pinVideoControls;
+                PVI._pinVideoControls = null;
                 PVI.DIV.style.cursor = "";
                 if (PVI.CNT) {
                     PVI.CNT.style.cursor = PVI.fullZm === 2 ? "grab" : "";
@@ -2394,6 +2401,7 @@ function colorWithAlpha(value, alpha, fallback) {
             );
             PVI.DIV.style.left = left + "px";
             PVI.DIV.style.top = top + "px";
+            PVI.positionCornerActions();
             e.preventDefault();
         },
         pinDragEnd: function () {
@@ -4419,6 +4427,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (left !== void 0) {
                 PVI.BOX.style.left = left + "px";
                 PVI.BOX.style.top = top + "px";
+                if (PVI.BOX === PVI.DIV) PVI.positionCornerActions();
             }
         },
         album: function (idx, manual) {
@@ -5359,6 +5368,8 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI._toolbarActive = false;
             PVI.pinned = false;
             PVI._pinRetainLive = false;
+            if (PVI.VID && typeof PVI._pinVideoControls === "boolean") PVI.VID.controls = PVI._pinVideoControls;
+            PVI._pinVideoControls = null;
             win.removeEventListener("mousemove", PVI.pinDragMove, true);
             win.removeEventListener("mouseup", PVI.pinDragEnd, true);
             PVI._pinDragging = false;
@@ -5513,7 +5524,12 @@ function colorWithAlpha(value, alpha, fallback) {
             if (!cfg.keys) {
                 return;
             }
-            if (PVI._actionsExpanded && e.key === "Escape" && PVI.CTL && PVI.CTL.contains(e.target)) return;
+            if (PVI._actionsExpanded && e.key === "Escape") {
+                PVI.setActionsExpanded(false);
+                if (PVI.CTL_ACTION_TOGGLE) PVI.CTL_ACTION_TOGGLE.focus();
+                pdsp(e);
+                return;
+            }
             // Native button activation and tab traversal must not be captured
             // by the global gallery/media shortcuts.
             if (PVI.CTL && e.target && PVI.CTL.contains(e.target) &&
