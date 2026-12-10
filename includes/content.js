@@ -1423,11 +1423,12 @@ function colorWithAlpha(value, alpha, fallback) {
         },
         // Keep a bounded window around the current one-based album position.
         galleryInteractive: function () {
+            if (PVI._managedVideo && PVI.state === 4 && PVI.CNT === PVI._managedVideo.element) return true;
             return !!(cfg.hz.popupLayout && cfg.hz.popupLayout !== "minimal" && PVI.CTL && (PVI.state === 4 || (PVI.state === 3 && PVI.CTL.parentNode === doc.documentElement && PVI.galleryState())));
         },
         galleryContainsPoint: function (x,y) {
-            if (!Number.isFinite(x) || !Number.isFinite(y) || !PVI.DIV || !PVI.CTL) return false;
-            var media = PVI.DIV.getBoundingClientRect(), controls = PVI.CTL.getBoundingClientRect();
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !PVI.DIV) return false;
+            var media = PVI.DIV.getBoundingClientRect(), controls = PVI.CTL ? PVI.CTL.getBoundingClientRect() : media;
             var target = PVI.TRG && PVI.TRG.getBoundingClientRect ? PVI.TRG.getBoundingClientRect() : media;
             // The convex corridor covers direct travel between target, media
             // and controls without retaining unrelated bounding-box corners.
@@ -4957,7 +4958,9 @@ function colorWithAlpha(value, alpha, fallback) {
                 shell.src=src;
                 shell.IMGS_=true;
                 shell.style.cssText="position:relative;width:100%;height:100%;display:none;";
-                frame.style.cssText="display:block;border:0;width:100%;height:100%;";
+                frame.style.cssText="display:block;border:0;width:100%;height:100%;pointer-events:auto !important;cursor:auto !important;";
+                shell.style.setProperty("pointer-events","auto","important");
+                frame.IMGS_=true;
                 frame.setAttribute("allow","autoplay; fullscreen");
                 frame.title="Imagus streaming player";
                 function current() {
@@ -6787,6 +6790,9 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
+            // Crossing into the extension-owned player is not leaving the preview.
+            if (PVI._managedVideo && PVI.state === 4 && PVI.galleryContainsPoint(e.clientX,e.clientY)) return;
+
             // Zooming from frame in Firefox constantly flashes the image without this
             // onmouseleave is fired in Chrome when the contextmenu is being shown
             if (PVI.x === e.clientX && PVI.y === e.clientY) {
@@ -6815,7 +6821,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             if (PVI.galleryInteractive() && e.target &&
-                (PVI.DIV.contains(e.target) || PVI.CTL.contains(e.target) ||
+                (PVI.DIV.contains(e.target) || (PVI.CTL && PVI.CTL.contains(e.target)) ||
                 PVI.galleryContainsPoint(e.clientX,e.clientY))) return;
 
             if (
@@ -7164,7 +7170,7 @@ function colorWithAlpha(value, alpha, fallback) {
 
             if (e && e.target && PVI.CTL && PVI.CTL.contains(e.target)) return;
             if (!PVI.pinned && !PVI.fullZm && e && e.target && PVI.galleryInteractive()) {
-                if (PVI.DIV.contains(e.target) || PVI.CTL.contains(e.target) ||
+                if (PVI.DIV.contains(e.target) || (PVI.CTL && PVI.CTL.contains(e.target)) ||
                     PVI.galleryContainsPoint(e.clientX,e.clientY)) return;
                 PVI.m_over({relatedTarget:PVI.TRG,clientX:e.clientX,clientY:e.clientY});
                 return;
