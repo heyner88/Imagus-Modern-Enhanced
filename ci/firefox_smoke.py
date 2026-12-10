@@ -598,13 +598,16 @@ try:
             action_menu=driver.find_element(By.CSS_SELECTOR,".imagus-media-actions")
             action_toggle=driver.find_element(By.CSS_SELECTOR,'button[aria-label="Media actions"]')
             assert not action_menu.is_displayed()
-            ActionChains(driver).move_to_element(action_toggle).pause(0.2).perform()
+            ActionChains(driver).move_to_element(action_toggle).click().perform()
             settings_wait.until(lambda d:action_menu.is_displayed())
             assert action_toggle.get_attribute("aria-expanded")=="true"
             assert driver.find_element(By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]').is_displayed()
             next_button=driver.find_element(By.CSS_SELECTOR,'.imagus-popup-controls button[data-action="next"]')
-            ActionChains(driver).move_to_element(next_button).pause(0.35).click().perform()
+            ActionChains(driver).move_to_element(next_button).pause(0.35).perform()
+            assert action_menu.is_displayed(), "Menu collapsed when leaving launcher"
+            ActionChains(driver).move_to_element(action_toggle).click().perform()
             settings_wait.until(lambda d:not action_menu.is_displayed())
+            ActionChains(driver).move_to_element(next_button).click().perform()
             settings_wait.until(lambda d:d.find_element(By.CSS_SELECTOR,".imagus-gallery-counter").text=="2 / 3")
             settings_wait.until(lambda d:d.execute_script("return Array.from(document.images).some(i=>i.src.endsWith('/gallery-2.jpg')&&i.naturalWidth===800&&i.checkVisibility())"))
             third=driver.find_element(By.CSS_SELECTOR,'button[data-gallery-index="3"]')
@@ -643,7 +646,7 @@ try:
         video=WebDriverWait(driver,20).until(lambda d:d.execute_script("return Array.from(document.querySelectorAll('video')).find(v=>v.src.endsWith('/fixture.webm')&&v.readyState>=2&&v.checkVisibility())"))
         toggle=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'button[aria-label="Media actions"]')))
         assert not driver.find_element(By.CSS_SELECTOR,".imagus-media-actions").is_displayed()
-        ActionChains(driver).move_to_element(toggle).perform()
+        ActionChains(driver).move_to_element(toggle).click().perform()
         pin=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]')))
         for action in ["zoomOut","zoomIn","fit","pan"]:
             assert not driver.find_element(By.CSS_SELECTOR,'.imagus-media-actions button[data-action="'+action+'"]').is_displayed(),action
@@ -653,7 +656,10 @@ try:
         ActionChains(driver).move_to_element(driver.find_element(By.ID,"away")).perform()
         time.sleep(.5)
         assert driver.execute_script("return arguments[0].isConnected&&arguments[0].checkVisibility()&&arguments[0].src.endsWith('/fixture.webm')",video)
-        ActionChains(driver).move_to_element(toggle).perform()
+        assert not driver.find_elements(By.CSS_SELECTOR,".imagus-pinned-card"), "Video converted into image card"
+        assert driver.execute_script("return arguments[0].controls",video)
+        if not driver.find_element(By.CSS_SELECTOR,".imagus-media-actions").is_displayed():
+            ActionChains(driver).move_to_element(toggle).click().perform()
         pin=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]')))
         ActionChains(driver).move_to_element(pin).click().perform()
         settings_wait.until(lambda d:d.execute_script("return !document.querySelector('[data-pinned=true]')"))

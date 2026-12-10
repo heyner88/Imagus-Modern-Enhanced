@@ -381,6 +381,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI._toolbarPointerDown = true;
             return;
         }
+        if (PVI._actionsExpanded) PVI.setActionsExpanded(false);
         if (PVI.state === 4 && PVI.CNT === PVI.VID && e.target === PVI.VID) return;
         if (
             e.target &&
@@ -1613,9 +1614,19 @@ function colorWithAlpha(value, alpha, fallback) {
                 button.style.setProperty("cursor",enabled ? "pointer" : "default","important");
             });
         },
+        positionCornerActions: function () {
+            if (!PVI.CTL_ACTION_WRAP || !PVI.DIV) return;
+            // Fixed launcher uses the viewport even when the media is transformed.
+            var r = PVI.DIV.getBoundingClientRect();
+            var right = Math.max(6, Math.min(winW-42,winW-r.right+8));
+            var top = Math.max(6, Math.min(winH-42,r.top+8));
+            PVI.CTL_ACTION_WRAP.style.setProperty("right",right+"px","important");
+            PVI.CTL_ACTION_WRAP.style.setProperty("top",top+"px","important");
+        },
         setActionsExpanded: function (expanded) {
             if (!PVI.CTL_ACTIONS || !PVI.CTL_ACTION_TOGGLE) return;
             PVI._actionsExpanded = !!expanded;
+            PVI.CTL_ACTION_TOGGLE.textContent = expanded ? "⌃" : "⌄";
             PVI.CTL_ACTION_TOGGLE.setAttribute("aria-expanded",String(!!expanded));
             PVI.CTL_ACTIONS.style.setProperty("display",expanded?"flex":"none","important");
         },
@@ -1676,33 +1687,32 @@ function colorWithAlpha(value, alpha, fallback) {
             var actionToggle = doc.createElement("button");
             actionToggle.type = "button";
             actionToggle.IMGS_ = true;
-            actionToggle.textContent = "⋯ Actions";
+            actionToggle.textContent = "⌄";
             actionToggle.setAttribute("aria-expanded","false");
             actionToggle.setAttribute("aria-label","Media actions");
-            actionToggle.style.cssText = "padding:4px 12px !important; border:1px solid #64748b !important; border-radius:6px !important; background:#263449 !important; color:white !important; font:600 12px system-ui,sans-serif !important; cursor:pointer !important;";
+            actionToggle.title = "Show or hide media actions";
+            actionToggle.style.cssText = "width:36px !important; height:36px !important; padding:0 !important; border:1px solid #64748b !important; border-radius:6px !important; background:#263449 !important; color:white !important; font:600 12px system-ui,sans-serif !important; cursor:pointer !important;";
             actions.className = "imagus-media-actions";
             actions.IMGS_ = true;
             actions.setAttribute("role","group");
             actions.setAttribute("aria-label","Media actions");
-            actions.style.cssText = "display:none !important; position:absolute !important; bottom:100% !important; right:0 !important; max-width:min(420px,calc(100vw - 24px)) !important; width:max-content !important; flex-wrap:wrap !important; gap:5px !important; background:#172033 !important; border:1px solid #64748b !important; border-radius:8px !important; padding:8px !important; box-sizing:border-box !important;";
+            actions.style.cssText = "display:none !important; position:absolute !important; top:100% !important; right:0 !important; max-width:min(420px,calc(100vw - 24px)) !important; width:max-content !important; flex-wrap:wrap !important; gap:5px !important; background:#172033 !important; border:1px solid #64748b !important; border-radius:8px !important; padding:8px !important; box-sizing:border-box !important;";
             var actionWrap = doc.createElement("div");
             actionWrap.IMGS_ = true;
-            actionWrap.style.cssText = "position:relative !important; grid-row:1 !important; grid-column:5 !important; justify-self:end !important;";
+            actionWrap.className = "imagus-corner-actions";
+            actionWrap.style.cssText = "position:fixed !important; z-index:2147483647 !important; right:12px !important; top:12px !important; pointer-events:auto !important;";
+            PVI.CTL_ACTION_WRAP = actionWrap;
             actionWrap.appendChild(actionToggle);
             actionWrap.appendChild(actions);
             ctl.appendChild(actionWrap);
             PVI.CTL_ACTIONS = actions;
             PVI.CTL_ACTION_TOGGLE = actionToggle;
-            actionWrap.onmouseenter = function () { PVI.setActionsExpanded(true); };
-            actionWrap.onmouseleave = function () {
-                if (!actionWrap.contains(doc.activeElement) || doc.activeElement === actionToggle) PVI.setActionsExpanded(false);
-            };
-            actionWrap.onfocusout = function (e) {
-                if (!actionWrap.contains(e.relatedTarget) && !actionWrap.matches(":hover")) PVI.setActionsExpanded(false);
-            };
+            // Explicit toggle: the menu does not collapse as the pointer
+            // traverses the media, trigger or any gap between actions.
             actionToggle.onclick = function (e) {
                 e.preventDefault(); e.stopPropagation();
-                PVI.setActionsExpanded(e.detail ? true : !PVI._actionsExpanded);
+                PVI._toolbarPointerDown = false;
+                PVI.setActionsExpanded(!PVI._actionsExpanded);
             };
             actionWrap.onkeydown = function (e) {
                 if (e.key === "Escape" && PVI._actionsExpanded) {
@@ -1908,6 +1918,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             PVI.setGalleryDock(layout !== "minimal");
+            PVI.positionCornerActions();
             if (layout === "minimal") PVI.setActionsExpanded(false);
             if (PVI.CTL_THUMBS) {
                 PVI.CTL_THUMBS.style.setProperty("grid-row",isAlbum?"2":"auto","important");
@@ -1966,6 +1977,9 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             PVI.pinned = !PVI.pinned;
+            // Keep live media and non-reloadable image sources in the viewer.
+            // Snapshot cards are only safe for decoded, ordinary HTTP images.
+            PVI._pinRetainLive = PVI.pinned && !PVI.canSnapshotImage();
             if (PVI.pinned) {
                 if (PVI.timers.m_move) {
                     win.cancelAnimationFrame(PVI.timers.m_move);
@@ -1979,6 +1993,10 @@ function colorWithAlpha(value, alpha, fallback) {
                     PVI.CNT.style.cursor = PVI.CNT === PVI.VID ? "" : "move";
                 }
                 PVI.DIV.setAttribute("data-pinned", "true");
+                if (PVI.CNT === PVI.VID) {
+                    PVI._pinVideoControls = PVI.VID.controls;
+                    PVI.VID.controls = true;
+                }
             } else {
                 PVI.pinDragEnd();
                 win.removeEventListener("mousemove", PVI.pinDragMove, true);
@@ -1986,6 +2004,8 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI._pinDragging = false;
                 PVI._pinDrag = null;
                 PVI.DIV.removeAttribute("data-pinned");
+                if (PVI.CNT === PVI.VID && typeof PVI._pinVideoControls === "boolean") PVI.VID.controls = PVI._pinVideoControls;
+                PVI._pinVideoControls = null;
                 PVI.DIV.style.cursor = "";
                 if (PVI.CNT) {
                     PVI.CNT.style.cursor = PVI.fullZm === 2 ? "grab" : "";
@@ -2130,14 +2150,21 @@ function colorWithAlpha(value, alpha, fallback) {
             });
             Port.send(msg);
         },
+        canSnapshotImage: function () {
+            var image = PVI.CNT;
+            return !!(image && image === PVI.IMG && image.localName === "img" &&
+                image.complete && image.naturalWidth > 0 && /^https?:\/\//i.test(image.currentSrc || image.src || "") &&
+                !/\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:[?#]|$)/i.test(image.currentSrc || image.src || "") &&
+                !(PVI.VID && PVI.VID.src && PVI.VID.style.display !== "none"));
+        },
         createPinnedCard: function () {
             var src, rect, card, image, close, toolbar, drag;
 
-            if (PVI.CNT !== PVI.IMG || PVI.state !== 4 || !PVI.CNT.src) {
+            if (PVI.state !== 4 || !PVI.canSnapshotImage()) {
                 return false;
             }
 
-            src = PVI.CNT.src;
+            src = PVI.CNT.currentSrc || PVI.CNT.src;
             rect = PVI.DIV.getBoundingClientRect();
             card = doc.createElement("div");
             image = doc.createElement("img");
@@ -2161,6 +2188,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 ++PVI.pinZ +
                 " !important; overflow:hidden !important; box-sizing:border-box !important; background:#111827 !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:8px !important; box-shadow:0 12px 36px rgba(15,23,42,.28) !important; cursor:move !important; pointer-events:auto !important;";
 
+            image.addEventListener("error",function () { PVI.removePinnedCard(card); },{once:true});
             image.src = src;
             image.alt = "Pinned image";
             image.draggable = false;
@@ -2373,6 +2401,7 @@ function colorWithAlpha(value, alpha, fallback) {
             );
             PVI.DIV.style.left = left + "px";
             PVI.DIV.style.top = top + "px";
+            PVI.positionCornerActions();
             e.preventDefault();
         },
         pinDragEnd: function () {
@@ -4152,6 +4181,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.DIV.style.left=Math.max(0,Math.round((winW-w-PVI.DBOX.wpb-PVI.DBOX.wm)/2))+"px";
                 PVI.DIV.style.top=Math.max(0,Math.round((dock.top-h-PVI.DBOX.hpb-PVI.DBOX.hm)/2))+"px";
                 PVI.setGalleryDock(true);
+                PVI.positionCornerActions();
                 PVI.updateCaption();
                 return;
             }
@@ -4397,6 +4427,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (left !== void 0) {
                 PVI.BOX.style.left = left + "px";
                 PVI.BOX.style.top = top + "px";
+                if (PVI.BOX === PVI.DIV) PVI.positionCornerActions();
             }
         },
         album: function (idx, manual) {
@@ -5336,6 +5367,9 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI._toolbarPointerDown = false;
             PVI._toolbarActive = false;
             PVI.pinned = false;
+            PVI._pinRetainLive = false;
+            if (PVI.VID && typeof PVI._pinVideoControls === "boolean") PVI.VID.controls = PVI._pinVideoControls;
+            PVI._pinVideoControls = null;
             win.removeEventListener("mousemove", PVI.pinDragMove, true);
             win.removeEventListener("mouseup", PVI.pinDragEnd, true);
             PVI._pinDragging = false;
@@ -5490,7 +5524,12 @@ function colorWithAlpha(value, alpha, fallback) {
             if (!cfg.keys) {
                 return;
             }
-            if (PVI._actionsExpanded && e.key === "Escape" && PVI.CTL && PVI.CTL.contains(e.target)) return;
+            if (PVI._actionsExpanded && e.key === "Escape") {
+                PVI.setActionsExpanded(false);
+                if (PVI.CTL_ACTION_TOGGLE) PVI.CTL_ACTION_TOGGLE.focus();
+                pdsp(e);
+                return;
+            }
             // Native button activation and tab traversal must not be captured
             // by the global gallery/media shortcuts.
             if (PVI.CTL && e.target && PVI.CTL.contains(e.target) &&
@@ -6661,6 +6700,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
+            if (e && e.target && PVI.CTL && PVI.CTL.contains(e.target)) return;
             if (!PVI.pinned && !PVI.fullZm && e && e.target && PVI.galleryInteractive()) {
                 if (PVI.DIV.contains(e.target) || PVI.CTL.contains(e.target) ||
                     PVI.galleryContainsPoint(e.clientX,e.clientY)) return;
@@ -6677,7 +6717,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 !(PVI.CTL && PVI.CTL.contains(e.target)) &&
                 PVI.CNT === PVI.IMG && e.target !== PVI.TRG
             ) {
-                if (PVI.createPinnedCard()) {
+                if (!PVI._pinRetainLive && PVI.createPinnedCard()) {
                     PVI.pinned = false;
                     PVI.reset(false);
                     PVI.TRG = null;
@@ -7748,7 +7788,7 @@ function colorWithAlpha(value, alpha, fallback) {
                         PVI.TRG =
                         PVI.interlacer =
                             null;
-                    PVI.CTL = PVI.CTL_INFO = PVI.CTL_GALLERY = PVI.CTL_THUMBS = PVI.CTL_ACTIONS = PVI.CTL_ACTION_TOGGLE = null;
+                    PVI.CTL = PVI.CTL_INFO = PVI.CTL_GALLERY = PVI.CTL_THUMBS = PVI.CTL_ACTIONS = PVI.CTL_ACTION_TOGGLE = PVI.CTL_ACTION_WRAP = null;
                     PVI._actionsExpanded = false;
                 }
 
