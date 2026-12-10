@@ -227,6 +227,19 @@ with tempfile.TemporaryDirectory() as tmp:
                     return {shell:!!shell,visible:shell&&shell.checkVisibility(),policyViolations:window.hoverPolicyViolations};
                 """),flush=True)
                 raise
+            # Real pointer travel from the source into the embedded controls.
+            frame = driver.find_element(By.CSS_SELECTOR, '.imagus-managed-video iframe')
+            ActionChains(driver).move_to_element(frame).perform()
+            driver.switch_to.frame(frame)
+            try:
+                control=wait.until(lambda d: d.find_element(By.CSS_SELECTOR,'.vjs-play-control'))
+                ActionChains(driver).move_to_element(control).click().perform()
+                wait.until(lambda d: d.execute_script("return document.querySelector('video').paused"))
+                ActionChains(driver).click(control).perform()
+                wait.until(lambda d: d.execute_script("return !document.querySelector('video').paused"))
+                print("PASS: pointer access and pause/resume",protocol,flush=True)
+            finally:
+                driver.switch_to.default_content()
             ActionChains(driver).move_to_element(driver.find_element(By.ID, "away")).perform()
             wait.until(lambda d: d.execute_script("return !document.querySelector('.imagus-managed-video')"))
             print("PASS: actual hover preview and disposal", protocol, flush=True)
