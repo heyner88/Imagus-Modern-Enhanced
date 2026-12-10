@@ -8,6 +8,7 @@ import sys
 import tempfile
 import zipfile
 from selenium import webdriver
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -23,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
                "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-an"]
         if protocol == "hls":
             cmd += ["-f", "hls", "-hls_time", "2", "-hls_playlist_type", "vod",
-                    "-hls_segment_filename", str(folder / "segment%03d.ts"), str(folder / "video.m3u8")]
+                    "-hls_segment_type", "fmp4", "-hls_segment_filename", str(folder / "segment%03d.m4s"), str(folder / "video.m3u8")]
         else:
             cmd += ["-f", "dash", "-seg_duration", "2", str(folder / "video.mpd")]
         subprocess.run(cmd, check=True)
@@ -45,6 +46,8 @@ with tempfile.TemporaryDirectory() as tmp:
 <script src="includes/managed-video.js"></script>""")
     options = webdriver.FirefoxOptions()
     options.add_argument("-headless")
+    options.set_preference("media.autoplay.default", 0)
+    options.set_preference("media.autoplay.blocking_policy", 0)
     driver = webdriver.Firefox(options=options, service=Service(service_args=["--allow-system-access"]))
     try:
         addon = driver.install_addon(str(xpi), temporary=True)
@@ -78,17 +81,30 @@ with tempfile.TemporaryDirectory() as tmp:
         for protocol, suffix in (("hls", "m3u8"), ("dash", "mpd")):
             url = f"http://127.0.0.1:{server.server_port}/{protocol}/video.{suffix}"
             driver.execute_script("""
+                window.playFailure=null;
                 window.fixture = ImagusManagedVideo.create(document.getElementById('host'), arguments[0], {volume:0});
                 if (!fixture) throw Error('Managed adapter failed to create player');
                 fixture.player.muted(true);
-                fixture.player.play().catch(e=>window.playFailure=String(e));
+                fixture.player.ready(()=>fixture.player.play().catch(e=>window.playFailure=String(e)));
             """, url)
             wait = WebDriverWait(driver, 30)
-            wait.until(lambda d: d.execute_script("""
-                const p=fixture.player;
-                if(p.error()) throw Error(JSON.stringify(p.error()));
-                return p.currentTime()>0.5 && p.videoWidth()>0 && !p.paused();
-            """))
+            try:
+                wait.until(lambda d: d.execute_script("""
+                    const p=fixture.player;
+                    if(p.error()) throw Error(JSON.stringify(p.error()));
+                    return p.currentTime()>0.5 && p.videoWidth()>0 && !p.paused();
+                """))
+            except TimeoutException:
+                print("Streaming startup state:", driver.execute_script("""
+                    const p=fixture.player,v=fixture.element.querySelector('video');
+                    return {time:p.currentTime(),width:p.videoWidth(),paused:p.paused(),
+                        ready:p.readyState(),network:p.networkState(),error:p.error(),
+                        playFailure:window.playFailure,source:p.currentSource(),
+                        nativeError:v&&v.error&&v.error.message,
+                        h264:MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'),
+                        buffered:p.bufferedEnd()};
+                """), flush=True)
+                raise
             before = driver.execute_script("""
                 const p=fixture.player, t=p.currentTime();
                 window.originalPlayer=p;
