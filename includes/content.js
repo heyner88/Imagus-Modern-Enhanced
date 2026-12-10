@@ -8128,6 +8128,22 @@ function colorWithAlpha(value, alpha, fallback) {
                     d.m = false;
                 }
 
+                // Intercept only the verified community streaming handoff, before
+                // the [Extension] resolver installs its remote player and hooks.
+                if (d.m === "imagus://extension" && trg === PVI.TRG &&
+                    !d.return_url && !trg.IMGS_album && !PVI.EXTENSION &&
+                    typeof ImagusManagedVideo !== "undefined") {
+                    var managed = ImagusManagedVideo.communitySource(d.m,trg.IMGS_ext_data,doc);
+                    if (managed) {
+                        delete trg.IMGS_ext_data;
+                        delete trg.IMGS_ext_from_url;
+                        delete trg.IMGS_ext;
+                        PVI.prepareCaption(trg,managed.caption);
+                        d.m = managed.src;
+                        d.noloop = true;
+                    }
+                }
+
                 if (d.m) {
                     if (
                         !d.noloop &&
