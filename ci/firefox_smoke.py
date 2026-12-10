@@ -168,11 +168,13 @@ try:
         assert driver.find_element(By.ID,"profile_host").text=="127.0.0.1"
         assert driver.find_element(By.ID,"profile_adaptive").text=="Enabled · Custom"
         assert "Global" in driver.find_element(By.ID,"profile_delay").text
-        # Capture the destination without closing the WebDriver-controlled tab.
-        destination=driver.execute_script("""let route;openOptions=h=>{route=h;};
-            document.getElementById('open_site_profile').click();return route;""")
-        assert destination=="#profiles/127.0.0.1",destination
-        driver.get(f"moz-extension://{extension_uuid}/options.html?ci=toolbar-edit"+destination)
+        # Exercise actual tab creation instead of replacing a page-global
+        # function from Selenium's isolated script context.
+        previous_handles=set(driver.window_handles)
+        driver.find_element(By.ID,"open_site_profile").click()
+        new_handle=settings_wait.until(lambda d:next(iter(set(d.window_handles)-previous_handles),False))
+        driver.switch_to.window(new_handle)
+        settings_wait.until(lambda d:d.current_url==f"moz-extension://{extension_uuid}/options.html#profiles/127.0.0.1")
         settings_wait.until(lambda d:d.find_element(By.ID,"site_profile_host").get_attribute("value")=="127.0.0.1")
         assert Select(driver.find_element(By.ID,"site_profile_adaptive")).first_selected_option.get_attribute("value")=="on"
         driver.find_element(By.CSS_SELECTOR,'button[aria-label="Delete 127.0.0.1"]').click()
