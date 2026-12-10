@@ -1419,7 +1419,7 @@ function colorWithAlpha(value, alpha, fallback) {
         },
         // Keep a bounded window around the current one-based album position.
         galleryInteractive: function () {
-            return cfg.hz.popupLayout === "gallery" && PVI.state === 4 && !!PVI.galleryState();
+            return cfg.hz.popupLayout === "gallery" && (PVI.state === 4 || (PVI.state === 3 && PVI.CTL && PVI.CTL.parentNode === doc.documentElement)) && !!PVI.galleryState();
         },
         galleryContainsPoint: function (x,y) {
             if (!Number.isFinite(x) || !Number.isFinite(y) || !PVI.DIV || !PVI.CTL) return false;
@@ -1432,14 +1432,15 @@ function colorWithAlpha(value, alpha, fallback) {
                 y >= Math.min(media.top,controls.top,target.top)-8 &&
                 y <= Math.max(media.bottom,controls.bottom,target.bottom)+8;
         },
-        galleryDock: function (width,height) {
+        galleryDock: function (width,viewportWidth,viewportHeight) {
             // Fixed-width scrolling rows keep height deterministic, even for
             // narrow portrait media. The footer is a sibling of the media,
             // so zoom/pan/rotation cannot obscure it.
-            var panelWidth = Math.min(Math.max(1,winW-12),Math.max(280,Math.min(900,width)));
-            return {width:panelWidth,height:Math.min(94,Math.max(36,winH-24)),
-                left:Math.max(6,Math.round((winW-panelWidth)/2)),
-                top:Math.max(6,winH-Math.min(94,Math.max(36,winH-24))-6)};
+            var panelWidth = Math.min(Math.max(1,viewportWidth-12),Math.max(280,Math.min(900,width)));
+            var panelHeight = Math.min(94,Math.max(36,viewportHeight-24));
+            return {width:panelWidth,height:panelHeight,
+                left:Math.max(6,Math.round((viewportWidth-panelWidth)/2)),
+                top:Math.max(6,viewportHeight-panelHeight-6)};
         },
         setGalleryDock: function (active) {
             if (!PVI.CTL) return;
@@ -1449,7 +1450,7 @@ function colorWithAlpha(value, alpha, fallback) {
             ctl.style.setProperty("flex-wrap",active?"nowrap":"wrap","important");
             ctl.style.setProperty("justify-content",active?"flex-start":"flex-end","important");
             if (active) {
-                var dock = PVI.galleryDock(parseInt(PVI.DIV.style.width,10)||winW,winH);
+                var dock = PVI.galleryDock(parseInt(PVI.DIV.style.width,10)||winW,winW,winH);
                 ctl.style.setProperty("left",dock.left+"px","important");
                 ctl.style.setProperty("right","auto","important");
                 ctl.style.setProperty("bottom","6px","important");
@@ -1847,7 +1848,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.CTL_THUMBS.style.setProperty("grid-column",isAlbum?"1 / -1":"auto","important");
             }
             if (PVI.CTL_INFO) {
-                PVI.CTL_INFO.style.display = layout === "developer" ? "inline-block" : "none";
+                PVI.CTL_INFO.style.setProperty("display",layout === "developer" ? "inline-block" : "none","important");
                 if (layout === "developer" && PVI.CNT) {
                     src = PVI.CNT.src || "";
                     dimensions = PVI.CNT.naturalWidth && PVI.CNT.naturalHeight
@@ -3914,7 +3915,7 @@ function colorWithAlpha(value, alpha, fallback) {
 
             if (!delayed && typeof msg === "string") {
                 PVI.DIV.style.display = "none";
-                if (PVI.CTL) PVI.CTL.style.setProperty("display","none","important");
+                if (PVI.CTL && !PVI.galleryInteractive()) PVI.CTL.style.setProperty("display","none","important");
                 PVI.HD_cursor(true);
                 PVI.BOX = PVI.LDR;
                 var loaderStateColor =
@@ -4072,7 +4073,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             if (msg === false && PVI.BOX === PVI.DIV && cfg.hz.popupLayout === "gallery" && PVI.galleryState() && !PVI.fullZm && !(PVI.DIV.curdeg % 360)) {
-                var dock = PVI.galleryDock(w,h), margin = 12,
+                var dock = PVI.galleryDock(w,winW,winH), margin = 12,
                     availableW = Math.max(1,winW-PVI.DBOX.wm-PVI.DBOX.wpb-margin),
                     availableH = Math.max(1,dock.top-PVI.DBOX.hm-PVI.DBOX.hpb-margin-20),
                     scale = Math.min(1,availableW/w,availableH/h,
@@ -5215,6 +5216,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             PVI.state = 2;
+            if (PVI.CTL && PVI.CTL.parentNode !== PVI.DIV) PVI.CTL.style.setProperty("display","none","important");
 
             if (PVI.CAP) {
                 PVI.HLP.textContent = "";
@@ -5419,6 +5421,10 @@ function colorWithAlpha(value, alpha, fallback) {
             if (!cfg.keys) {
                 return;
             }
+            // Native button activation and tab traversal must not be captured
+            // by the global gallery/media shortcuts.
+            if (PVI.CTL && e.target && PVI.CTL.contains(e.target) &&
+                (e.key === "Enter" || e.key === " " || e.key === "Tab")) return;
 
             if (
                 !PVI.keyup_freeze_on &&
@@ -6046,6 +6052,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (PVI.pinned) {
                 return;
             }
+            if (PVI.CTL_THUMBS && e.target && PVI.CTL_THUMBS.contains(e.target)) return;
 
             // Firefox registers mouse events on scrollbars too
             if (e.clientX >= winW || e.clientY >= winH) {
