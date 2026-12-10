@@ -12,6 +12,9 @@ assert(galleryStart>=0&&galleryEnd>galleryStart);
 const actionsStart=src.indexOf('        setActionsExpanded: function (');
 const actionsEnd=src.indexOf('        createPopupControls: function (',actionsStart);
 assert(actionsStart>=0&&actionsEnd>actionsStart);
+const managedStart=src.indexOf('        releaseManagedVideo: function (');
+const managedEnd=src.indexOf('        startManagedVideo: function (',managedStart);
+assert(managedStart>=0&&managedEnd>managedStart);
 const active=new Map(), listeners=new Set();
 let serial=0,loads=0;
 const noop=()=>{};
@@ -25,12 +28,13 @@ const win={removeEventListener(type,fn){listeners.delete(fn)}};
 PVI._throttled_m_move.cancel=noop;
 const cfg={hz:{LDRanimate:false}};
 const clear=id=>active.delete(id);
-vm.runInNewContext('Object.assign(PVI,{'+src.slice(galleryStart,galleryEnd)+src.slice(actionsStart,actionsEnd)+src.slice(start,end)+'});',
+vm.runInNewContext('Object.assign(PVI,{'+src.slice(galleryStart,galleryEnd)+src.slice(actionsStart,actionsEnd)+src.slice(managedStart,managedEnd)+src.slice(start,end)+'});',
  {PVI,win,cfg,platform:{wheel:'wheel',transform:'transform'},clearTimeout:clear,clearInterval:clear});
 function timer(name){const id=++serial;active.set(id,name);PVI.timers[name]=id;return id}
-let preserved=0;
+let preserved=0,managedDisposals=0,managedCases=0;
 for(let i=0;i<2000;i++){
  PVI.state=4;PVI.node={};PVI.CNT=i%2?PVI.IMG:PVI.VID;PVI.CNT.src='fixture';
+ if(i%5===0){const shell=el(); PVI.CNT=shell; PVI._managedVideo={element:shell,dispose(){managedDisposals++;}}; managedCases++;}
  PVI.CTL.parentNode={};PVI.setActionsExpanded(true);
  PVI.CTL_THUMBS.children=[{}];PVI._galleryThumbnailAlbum=[];PVI._galleryThumbnailAttempts=new Set(['fixture']);PVI._galleryThumbnailLoads=true;
  PVI.CTL_GALLERY.textContent='2 / 5';PVI.CTL_GALLERY['aria-label']='Gallery item 2 of 5';
@@ -40,6 +44,7 @@ for(let i=0;i<2000;i++){
  const resolver=timer('resolver');
  const keep=i%4===0;
  PVI.reset(false,keep);
+ assert.equal(PVI._managedVideo||null,null);assert.equal(managedDisposals,managedCases);
  assert.equal(PVI.state,1);assert.equal(PVI.node,null);assert.equal(PVI._pinDrag,null);
  assert.equal(PVI.pinned,false);assert.equal(PVI._pinDragging,false);
  assert.equal(PVI.CNT.src,undefined);assert.equal(PVI.DIV.style.display,'none');
@@ -78,7 +83,7 @@ now=141;const [id,fn]=pending.entries().next().value;pending.delete(id);fn();
 assert.deepEqual(delivered,['first','latest','new-hover','trailing-new']);
 move.cancel();assert.equal(pending.size,0);
 console.log('Hover throttle latest-event delivery and cancellation passed');
-const report={status:'passed',cycles:2000,preservedResolverCases:preserved,remainingModeledTimers:active.size,remainingModeledListeners:listeners.size,videoLoadCalls:loads};
+const report={status:'passed',cycles:2000,preservedResolverCases:preserved,remainingModeledTimers:active.size,remainingModeledListeners:listeners.size,videoLoadCalls:loads,managedCases,managedDisposals};
 fs.mkdirSync('reports',{recursive:true});fs.writeFileSync('reports/reset-lifecycle.json',JSON.stringify(report,null,2));console.log(report);
 
  // Exercise actual media-size decision logic without a browser layout engine.

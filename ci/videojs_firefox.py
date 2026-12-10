@@ -12,6 +12,8 @@ from selenium import webdriver
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.by import By
 
 with tempfile.TemporaryDirectory() as tmp:
     media = pathlib.Path(tmp) / "media"
@@ -29,6 +31,10 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             cmd += ["-f", "dash", "-seg_duration", "2", str(folder / "video.mpd")]
         subprocess.run(cmd, check=True)
+    (media / "hover.html").write_text("""<!doctype html><body style="padding:50px">
+<a id="hls" href="hls/video.m3u8">HLS fixture</a><br><br>
+<a id="dash" href="dash/video.mpd">DASH fixture</a>
+<div id="away" style="position:fixed;bottom:10px;right:10px">Away</div></body>""")
     class Handler(http.server.SimpleHTTPRequestHandler):
         def end_headers(self):
             self.send_header("Access-Control-Allow-Origin", "*")
@@ -134,6 +140,66 @@ with tempfile.TemporaryDirectory() as tmp:
             """)
             assert result["same"] and result["inside"] and result["width"]>0 and result["disposed"] and result["removed"], result
             print("PASS: active", protocol, "stream decoding, relocation and disposal", result)
+        # Use the real background preferences path and actual content-script hover.
+        driver.get(f"moz-extension://{uuid}/options.html#settings")
+        WebDriverWait(driver, 25).until(lambda d: d.execute_script("return typeof cfg !== 'undefined' && cfg && cfg.hz"))
+        driver.set_script_timeout(30)
+        saved = driver.execute_async_script("""
+            const done=arguments[arguments.length-1];
+            (async()=>{
+                const data=await browser.storage.local.get(['hz']);
+                const hz=JSON.parse(data.hz);
+                Object.assign(hz,{delay:100,popupLayout:'gallery',mediaVolume:0});
+                const sieve={CI_Stream:{link:"(127[.]0[.]0[.]1:[0-9]+/(?:hls|dash)/video[.](?:m3u8|mpd))$",to:"$1"}};
+                browser.runtime.sendMessage({cmd:'savePrefs',prefs:{hz,sieve}}).catch(()=>{});
+                for(let i=0;i<100;i++){
+                    const current=await browser.storage.local.get(['sieve','hz']);
+                    if(JSON.parse(current.sieve).CI_Stream && JSON.parse(current.hz).mediaVolume===0)return true;
+                    await new Promise(r=>setTimeout(r,100));
+                }
+                return false;
+            })().then(done,()=>done(false));
+        """)
+        assert saved, "Streaming fixture sieve was not saved"
+        driver.get(f"http://127.0.0.1:{server.server_port}/hover.html")
+        wait = WebDriverWait(driver, 35)
+        for protocol in ("hls", "dash"):
+            driver.execute_script("""
+                window.hoverPolicyViolations=[];
+                document.addEventListener('securitypolicyviolation',e=>window.hoverPolicyViolations.push({directive:e.effectiveDirective,blocked:e.blockedURI}));
+            """)
+            ActionChains(driver).move_to_element(driver.find_element(By.ID, protocol)).perform()
+            try:
+                frame = wait.until(lambda d: d.find_element(By.CSS_SELECTOR, '.imagus-managed-video iframe'))
+                driver.switch_to.frame(frame)
+                try:
+                    wait.until(lambda d: d.execute_script("""
+                        const v=document.querySelector('video');
+                        return !!(v&&v.videoWidth>0&&v.currentTime>0.5);
+                    """))
+                except TimeoutException:
+                    print("Frame startup state:",driver.execute_script("""
+                        const v=document.querySelector('video');
+                        return {video:v&&{src:v.currentSrc,ready:v.readyState,network:v.networkState,
+                            time:v.currentTime,width:v.videoWidth,paused:v.paused,error:v.error&&v.error.message},
+                            logs:typeof videojs!=='undefined'&&videojs.log.history().slice(-15).map(a=>Array.from(a,String))};
+                    """),flush=True)
+                    raise
+                finally:
+                    driver.switch_to.default_content()
+                wait.until(lambda d: d.execute_script("""
+                    const shell=document.querySelector('.imagus-managed-video');
+                    return !!(shell&&shell.checkVisibility()&&shell.getBoundingClientRect().width>100);
+                """))
+            except TimeoutException:
+                print("Hover frame state:",driver.execute_script("""
+                    const shell=document.querySelector('.imagus-managed-video');
+                    return {shell:!!shell,visible:shell&&shell.checkVisibility(),policyViolations:window.hoverPolicyViolations};
+                """),flush=True)
+                raise
+            ActionChains(driver).move_to_element(driver.find_element(By.ID, "away")).perform()
+            wait.until(lambda d: d.execute_script("return !document.querySelector('.imagus-managed-video')"))
+            print("PASS: actual hover preview and disposal", protocol, flush=True)
     finally:
         driver.quit()
         server.shutdown()

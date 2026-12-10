@@ -382,6 +382,7 @@ function colorWithAlpha(value, alpha, fallback) {
             return;
         }
         if (PVI._actionsExpanded) PVI.setActionsExpanded(false);
+        if (PVI._managedVideo && PVI._managedVideo.element.contains(e.target)) return;
         if (PVI.state === 4 && PVI.CNT === PVI.VID && e.target === PVI.VID) return;
         if (
             e.target &&
@@ -2124,6 +2125,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 buttons[i].style.order = order < 0 ? "999" : String(order);
 
                 var visible = order >= 0;
+                if (PVI._managedVideo && /^(?:pin|download|fullscreen)$/.test(action)) visible = false;
                 if (action === "prev" || action === "next") {
                     visible = visible && layout === "gallery" && isAlbum;
                     if (!visible) {
@@ -2212,6 +2214,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
+            if (PVI._managedVideo) return; // Independent streaming pins are a later milestone.
             // Transfer eligible video immediately on the user gesture; do not
             // rely on hover movement events from the native video controls.
             if (!PVI.pinned && PVI.canDetachVideo() && PVI.createPinnedCard()) {
@@ -4904,6 +4907,83 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI._preload(album[idx + i * s][0]);
             }
         },
+        releaseManagedVideo: function () {
+            var active = PVI._managedVideo;
+            if (!active) return;
+            PVI._managedVideo = null;
+            if (PVI.CNT === active.element) PVI.CNT = PVI.IMG;
+            active.dispose();
+        },
+        startManagedVideo: function (src) {
+            var api = typeof ImagusManagedVideo !== "undefined" && ImagusManagedVideo;
+            if (!api || !api.sourceDescriptor(src)) return false;
+            PVI.releaseManagedVideo();
+            PVI.VID.removeAttribute("src");
+            PVI.VID.load();
+            PVI.VID.style.display = PVI.IMG.style.display = "none";
+            PVI.show("load");
+            var target = PVI.TRG, active;
+            try {
+                var shell=doc.createElement("div"), frame=doc.createElement("iframe");
+                var frameURL=browser.runtime.getURL("managed-player.html");
+                var origin=frameURL.slice(0,frameURL.lastIndexOf('/'));
+                var ticketKey;
+                var token=Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+                var disposed=false;
+                ticketKey="imagus_stream_ticket_"+token;
+                shell.className="imagus-managed-video";
+                shell.src=src;
+                shell.IMGS_=true;
+                shell.style.cssText="position:relative;width:100%;height:100%;display:none;";
+                frame.style.cssText="display:block;border:0;width:100%;height:100%;";
+                frame.setAttribute("allow","autoplay; fullscreen");
+                frame.title="Imagus streaming player";
+                function current() {
+                    return PVI._managedVideo === active && PVI.TRG === target && PVI.fireHide;
+                }
+                function fail() {
+                    if (!current()) return;
+                    PVI.releaseManagedVideo();
+                    PVI.show("R_load");
+                }
+                function receive(e) {
+                    var d=e.data;
+                    if(!current() || e.source!==frame.contentWindow || e.origin!==origin ||
+                       !d || d.token!==token) return;
+                    if(d.imagusStream==="error") {fail();return;}
+                    if(d.imagusStream==="ready") {
+                        if(!Number.isFinite(d.width)||!Number.isFinite(d.height)||d.width<=0||d.height<=0){fail();return;}
+                        shell.naturalWidth=d.width;shell.naturalHeight=d.height;
+                        clearTimeout(PVI.timers.onReady);
+                        PVI.assign_src();
+                    }
+                }
+                active={element:shell,dispose:function(){
+                    if(disposed)return;
+                    disposed=true;
+                    win.removeEventListener("message",receive);
+                    shell.remove();
+                    browser.storage.local.remove(ticketKey).catch(function(){});
+                }};
+                PVI._managedVideo=active;
+                PVI.CNT=shell;
+                win.addEventListener("message",receive);
+                var ticket={};
+                ticket[ticketKey]={src:src,volume:cfg.hz.mediaVolume/100,origin:win.location.origin};
+                browser.storage.local.set(ticket).then(function(){
+                    if(!current()){browser.storage.local.remove(ticketKey).catch(function(){});return;}
+                    frame.src=frameURL+"#"+token;
+                    shell.appendChild(frame);
+                    PVI.DIV.appendChild(shell);
+                },fail);
+                PVI.timers.onReady = setTimeout(fail, 30000);
+                return true;
+            } catch (_) {
+                PVI.releaseManagedVideo();
+                PVI.show("R_load");
+                return true;
+            }
+        },
         set: function (src) {
             var i, src_left, src_HD;
 
@@ -4987,6 +5067,10 @@ function colorWithAlpha(value, alpha, fallback) {
             } else {
                 delete PVI.TRG.IMGS_SVG;
             }
+
+            if (PVI._managedVideo && PVI.CNT.src === src && PVI.state === 4) return;
+            PVI.releaseManagedVideo();
+            if (PVI.startManagedVideo(src)) return;
 
             if (src === PVI.CNT.src) {
                 PVI.checkContentRediness(src);
@@ -5772,6 +5856,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (PVI.CTL && PVI.CTL.parentNode !== PVI.DIV) PVI.DIV.appendChild(PVI.CTL);
             PVI.DIV.style.width = PVI.DIV.style.height = "0";
 
+            PVI.releaseManagedVideo();
             PVI.CNT.removeAttribute("src");
 
             if (PVI.CNT === PVI.VID) {
