@@ -4,15 +4,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=8.24.1
 destination="${1:-vendor/videojs}"
-# The digest must be independently reviewed and pinned before producing a bundle.
-integrity="${VIDEOJS_EXPECTED_INTEGRITY:-}"
-if [[ ! "$integrity" =~ ^sha512-[A-Za-z0-9+/]+={0,2}$ ]]; then
-    echo "Missing reviewed Video.js SHA-512 integrity (VIDEOJS_EXPECTED_INTEGRITY)" >&2
+# Pinned from successful qualification run 48606289745; never trust a fresh registry digest automatically.
+integrity="sha512-Qh2WxVyiw6BEvpS95KCoZM8wt10r2iDvembOjHPftVcxY4QR53WVTDQlJEuI1J46Yo9Zw+6rRDIe62C+J+edfQ=="
+if [[ -n "${VIDEOJS_EXPECTED_INTEGRITY:-}" && "$VIDEOJS_EXPECTED_INTEGRITY" != "$integrity" ]]; then
+    echo "Video.js integrity override does not match pinned digest" >&2
     exit 1
 fi
+if [[ "${1:-}" == "--print-integrity" ]]; then printf '%s\n' "$integrity"; exit 0; fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-npm pack "video.js@$version" --ignore-scripts --pack-destination "$tmp" >/dev/null
+npm pack "video.js@$version" --registry=https://registry.npmjs.org --ignore-scripts --pack-destination "$tmp" >/dev/null
 archive="$tmp/video.js-$version.tgz"
 node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const actual="sha512-"+crypto.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64");if(actual!==process.argv[2]){console.error("Video.js archive integrity mismatch");process.exit(1)}' "$archive" "$integrity"
 tar -xzf "$archive" -C "$tmp"
