@@ -616,11 +616,13 @@ try:
             driver.execute_script("arguments[0].scrollIntoView({block:'nearest',inline:'nearest'})",first)
             ActionChains(driver).move_to_element(first).click().perform()
             assert first.get_attribute("aria-pressed")=="true"
+            assert select_mode == driver.find_element(By.CSS_SELECTOR,'button[data-gallery-select="mode"]'), "Selection mode control should retain DOM identity"
             assert driver.find_element(By.CSS_SELECTOR,".imagus-gallery-counter").text=="2 / 3"
             all_button=driver.find_element(By.CSS_SELECTOR,'button[data-gallery-select="all"]')
             driver.execute_script("arguments[0].scrollIntoView({block:'nearest',inline:'nearest'})",all_button)
             ActionChains(driver).move_to_element(all_button).click().perform()
             assert driver.find_element(By.CSS_SELECTOR,'button[data-gallery-select="download"]').text=="Download 3"
+            assert all_button == driver.find_element(By.CSS_SELECTOR,'button[data-gallery-select="all"]'), "Select all control should retain DOM identity"
             clear=driver.find_element(By.CSS_SELECTOR,'button[data-gallery-select="clear"]')
             driver.execute_script("arguments[0].scrollIntoView({block:'nearest',inline:'nearest'})",clear)
             ActionChains(driver).move_to_element(clear).click().perform()

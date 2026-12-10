@@ -1634,15 +1634,23 @@ function colorWithAlpha(value, alpha, fallback) {
             toggle.textContent = PVI._galleryThumbnailLoads ? "Hide previews" : "Load previews";
             toggle.title = "Preview images may load the original file; at most five new image requests per gallery session.";
             toggle.setAttribute("aria-pressed",String(!!PVI._galleryThumbnailLoads));
-            strip.appendChild(toggle);
+            if (!toggle.parentNode) strip.appendChild(toggle);
             var selected=PVI._gallerySelected || (PVI._gallerySelected=new Set());
-            Array.from(strip.querySelectorAll("[data-gallery-select]")).forEach(function(node){node.remove();});
+            // Keep controls attached so selection changes preserve keyboard focus.
+            var desiredControls = new Set();
             function selectionButton(action,label,disabled) {
-                var b=doc.createElement("button"); b.type="button";b.IMGS_=true;
-                b.setAttribute("data-gallery-select",action);b.textContent=label;b.disabled=!!disabled;
-                b.style.cssText="flex:0 0 auto !important;padding:5px 8px !important;border:1px solid #64748b !important;border-radius:6px !important;background:#263449 !important;color:#f1f5f9 !important;font:600 11px system-ui,sans-serif !important;cursor:pointer !important;";
-                if (b.disabled) b.style.setProperty("opacity",".45","important");
-                strip.appendChild(b);return b;
+                var b=strip.querySelector('button[data-gallery-select="'+action+'"]');
+                if (!b) {
+                    b=doc.createElement("button"); b.type="button"; b.IMGS_=true;
+                    b.setAttribute("data-gallery-select",action);
+                    b.style.cssText="flex:0 0 auto !important;padding:5px 8px !important;border:1px solid #64748b !important;border-radius:6px !important;background:#263449 !important;color:#f1f5f9 !important;font:600 11px system-ui,sans-serif !important;cursor:pointer !important;";
+                    strip.appendChild(b);
+                }
+                desiredControls.add(action);
+                if (b.textContent!==label) b.textContent=label;
+                b.disabled=!!disabled;
+                b.style.setProperty("opacity",b.disabled?".45":"1","important");
+                return b;
             }
             var mode=selectionButton("mode",PVI._gallerySelecting?"Done":"Select",false);
             mode.setAttribute("aria-pressed",String(!!PVI._gallerySelecting));
@@ -1650,10 +1658,30 @@ function colorWithAlpha(value, alpha, fallback) {
                 selectionButton("all","Select all (max 50)",false);
                 selectionButton("clear","Clear",!selected.size);
                 selectionButton("download","Download "+selected.size, !selected.size || PVI._galleryDownloadPending);
-                var status=doc.createElement("span");status.setAttribute("data-gallery-select","status");status.setAttribute("role","status");
-                status.style.cssText="flex:0 0 auto !important;color:#e2e8f0 !important;font:11px system-ui,sans-serif !important;";
-                status.textContent=PVI._galleryDownloadStatus || selected.size+" selected";strip.appendChild(status);
+                var status=strip.querySelector('[data-gallery-select="status"]');
+                if (!status) {
+                    status=doc.createElement("span");status.setAttribute("data-gallery-select","status");status.setAttribute("role","status");
+                    status.style.cssText="flex:0 0 auto !important;color:#e2e8f0 !important;font:11px system-ui,sans-serif !important;";
+                    strip.appendChild(status);
+                }
+                desiredControls.add("status");
+                var statusText=PVI._galleryDownloadStatus || selected.size+" selected";
+                if (status.textContent!==statusText) status.textContent=statusText;
             }
+            Array.from(strip.querySelectorAll("[data-gallery-select]")).forEach(function(node){
+                if (!desiredControls.has(node.getAttribute("data-gallery-select"))) node.remove();
+            });
+            // Reconcile order without detaching nodes already in position.
+            var cursor=strip.firstChild;
+            function place(node) {
+                if (node!==cursor) strip.insertBefore(node,cursor);
+                cursor=node.nextSibling;
+            }
+            place(toggle);
+            ["mode","all","clear","download","status"].forEach(function(action){
+                var node=strip.querySelector('[data-gallery-select="'+action+'"]');
+                if (node) place(node);
+            });
             indices.forEach(function (index) {
                 var button = existing.get(index);
                 if (!button) {
@@ -1694,7 +1722,7 @@ function colorWithAlpha(value, alpha, fallback) {
                         image.src = src;
                     }
                 }
-                strip.appendChild(button);
+                place(button);
             });
             strip.style.setProperty("display","flex","important");
         },
