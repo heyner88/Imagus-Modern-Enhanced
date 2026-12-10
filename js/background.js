@@ -1601,6 +1601,10 @@ var onMessage = function (ev, origin, postMessage) {
             });
             break;
 
+        case "downloadGalleryBatch":
+            e.postMessage({accepted: typeof chrome.downloads !== "undefined" && typeof window.saveGalleryBatch === "function" ? window.saveGalleryBatch(msg.items,e.isPrivate) : 0});
+            break;
+
         case "download":
             if (typeof chrome.downloads === "undefined") {
                 e.postMessage(false);
