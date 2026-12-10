@@ -2104,7 +2104,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     label = PVI.pinned ? "Unpin" : "Pin";
                     buttons[i].title = PVI.pinned
                         ? "Unpin popup"
-                        : "Pin popup";
+                        : PVI.CNT===PVI.VID && !PVI.canDetachVideo() ? "Pin in place (independent playback unavailable for this source)" : "Pin popup";
                     buttons[i].setAttribute("aria-label", buttons[i].title);
                 }
 
@@ -2212,6 +2212,14 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
+            // Transfer eligible video immediately on the user gesture; do not
+            // rely on hover movement events from the native video controls.
+            if (!PVI.pinned && PVI.canDetachVideo() && PVI.createPinnedCard()) {
+                PVI.reset(false);
+                PVI.TRG=null;
+                PVI.fireHide=false;
+                return;
+            }
             PVI.pinned = !PVI.pinned;
             // Keep live media and non-reloadable image sources in the viewer.
             // Snapshot cards are only safe for decoded, ordinary HTTP images.
@@ -2436,7 +2444,7 @@ function colorWithAlpha(value, alpha, fallback) {
             try {
                 var url=new URL(video.currentSrc || video.src);
                 return /^https?:$/.test(url.protocol) && !url.username && !url.password &&
-                    /\.(?:mp4|webm|m4v|mov|ogv)$/i.test(url.pathname);
+                    !/\.(?:m3u8|mpd)$/i.test(url.pathname);
             } catch (_) {return false;}
         },
         detachPinnedVideo: function (card,video) {
