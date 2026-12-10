@@ -1614,7 +1614,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     }),
                 toolbarStyle = cfg.hz.toolbarStyle || "icon-text";
 
-            gallery = PVI.galleryState();
+            gallery = layout === "gallery" ? PVI.galleryState() : null;
             isAlbum = !!gallery;
             PVI.updateGalleryControls(gallery);
 
