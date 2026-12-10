@@ -392,6 +392,7 @@ function colorWithAlpha(value, alpha, fallback) {
         if (
             e.button === 0 &&
             PVI.pinned &&
+            PVI.CNT === PVI.IMG &&
             PVI.state === 4 &&
             PVI.DIV &&
             PVI.DIV.contains(e.target)
@@ -1900,16 +1901,19 @@ function colorWithAlpha(value, alpha, fallback) {
                 buttons[i].style.setProperty("display",visible ? "inline-block" : "none","important");
                 buttons[i].style.setProperty("background","#263449","important");
                 buttons[i].style.setProperty("color","#f8fafc","important");
-                buttons[i].style.setProperty("grid-row",isAlbum?"1":"auto","important");
+                buttons[i].style.setProperty("grid-row",action === "prev" || action === "next" ? "1":"auto","important");
             }
 
             PVI.setGalleryDock(layout !== "minimal");
+            if (layout === "minimal") PVI.setActionsExpanded(false);
             if (PVI.CTL_THUMBS) {
                 PVI.CTL_THUMBS.style.setProperty("grid-row",isAlbum?"2":"auto","important");
                 PVI.CTL_THUMBS.style.setProperty("grid-column",isAlbum?"1 / -1":"auto","important");
             }
             if (PVI.CTL_INFO) {
                 PVI.CTL_INFO.style.setProperty("display",layout === "developer" ? "inline-block" : "none","important");
+                PVI.CTL_INFO.style.setProperty("grid-row","1","important");
+                PVI.CTL_INFO.style.setProperty("grid-column","1 / 5","important");
                 if (layout === "developer" && PVI.CNT) {
                     src = PVI.CNT.src || "";
                     dimensions = PVI.CNT.naturalWidth && PVI.CNT.naturalHeight
@@ -1967,9 +1971,9 @@ function colorWithAlpha(value, alpha, fallback) {
 
                 PVI.DIV.style.position = "fixed";
                 PVI.DIV.style.zIndex = "2147483647";
-                PVI.DIV.style.cursor = "move";
+                PVI.DIV.style.cursor = PVI.CNT === PVI.VID ? "" : "move";
                 if (PVI.CNT) {
-                    PVI.CNT.style.cursor = "move";
+                    PVI.CNT.style.cursor = PVI.CNT === PVI.VID ? "" : "move";
                 }
                 PVI.DIV.setAttribute("data-pinned", "true");
             } else {
@@ -1983,7 +1987,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 if (PVI.CNT) {
                     PVI.CNT.style.cursor = PVI.fullZm === 2 ? "grab" : "";
                 }
-                if (PVI.fullZm) {
+                if (PVI.fullZm && PVI.CNT !== PVI.VID) {
                     PVI.fullzmtoggle(false);
                 } else {
                     PVI.show();
@@ -5483,6 +5487,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (!cfg.keys) {
                 return;
             }
+            if (PVI._actionsExpanded && e.key === "Escape" && PVI.CTL && PVI.CTL.contains(e.target)) return;
             // Native button activation and tab traversal must not be captured
             // by the global gallery/media shortcuts.
             if (PVI.CTL && e.target && PVI.CTL.contains(e.target) &&
@@ -6043,7 +6048,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
         },
         scroller: function (e) {
-            if (PVI.pinned) {
+            if (PVI.pinned || (e && PVI.CTL && PVI.CTL.contains(e.target))) {
                 return;
             }
 
@@ -6114,7 +6119,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (PVI.pinned) {
                 return;
             }
-            if (PVI.CTL_THUMBS && e.target && PVI.CTL_THUMBS.contains(e.target)) return;
+            if (PVI.CTL && e.target && PVI.CTL.contains(e.target)) return;
 
             // Firefox registers mouse events on scrollbars too
             if (e.clientX >= winW || e.clientY >= winH) {
@@ -6679,6 +6684,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
             }
 
+            if (PVI.pinned && PVI.CNT === PVI.VID && e && e.target) return;
             if (PVI.pinned && PVI.fullZm && (!e || e[2] === void 0)) {
                 return;
             }
@@ -7739,6 +7745,8 @@ function colorWithAlpha(value, alpha, fallback) {
                         PVI.TRG =
                         PVI.interlacer =
                             null;
+                    PVI.CTL = PVI.CTL_INFO = PVI.CTL_GALLERY = PVI.CTL_THUMBS = PVI.CTL_ACTIONS = PVI.CTL_ACTION_TOGGLE = null;
+                    PVI._actionsExpanded = false;
                 }
 
                 PVI.lastScrollTRG = null;
