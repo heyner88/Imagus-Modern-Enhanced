@@ -1,0 +1,49 @@
+name: Video.js bundle qualification
+on:
+  pull_request:
+    paths:
+      - 'ci/vendor-videojs.sh'
+      - 'ci/package-videojs-candidate.sh'
+      - 'tests/videojs-packaging.test.js'
+      - '.github/workflows/videojs-bundle-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Retrieve upstream distribution metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm view video.js@8.24.1 dist --json --registry=https://registry.npmjs.org > "$RUNNER_TEMP/videojs-dist.json"
+          node -e 'const d=require(process.argv[1]);if(d.tarball!=="https://registry.npmjs.org/video.js/-/video.js-8.24.1.tgz"||!/^sha512-[A-Za-z0-9+/]{86}==$/.test(d.integrity))process.exit(1);console.log("Upstream reported integrity: "+d.integrity)' "$RUNNER_TEMP/videojs-dist.json"
+          integrity="$(node -p 'require(process.argv[1]).integrity' "$RUNNER_TEMP/videojs-dist.json")"
+          echo "VIDEOJS_EXPECTED_INTEGRITY=$integrity" >> "$GITHUB_ENV"
+      - name: Run packaging regression
+        run: node tests/videojs-packaging.test.js
+      - name: Build experimental candidate
+        run: bash ci/package-videojs-candidate.sh
+      - name: Verify packaged assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q dist/imagus-videojs-candidate.zip -d "$RUNNER_TEMP/videojs-candidate"
+          cd "$RUNNER_TEMP/videojs-candidate/vendor/videojs"
+          sha256sum -c SHA256SUMS
+          test "$(cat VERSION)" = "8.24.1"
+          test "$(cat UPSTREAM-INTEGRITY)" = "$VIDEOJS_EXPECTED_INTEGRITY"
+          node --check video.min.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: videojs-qualification-evidence
+          path: |
+            ${{ runner.temp }}/videojs-dist.json
+            ${{ runner.temp }}/videojs-candidate/vendor/videojs/SHA256SUMS
+            dist/imagus-videojs-candidate.zip
