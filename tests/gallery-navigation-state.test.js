@@ -85,3 +85,17 @@ assert.equal(PVI.galleryInteractive(),true);
 cfg.hz.popupLayout="minimal";
 assert.equal(PVI.galleryInteractive(),false);
 console.log("PASS: dock viewport bounds and interactive hover corridor");
+
+cfg.hz.popupLayout="gallery";
+PVI.TRG={};
+assert.equal(PVI.galleryInteractive(),true);
+assert.equal(PVI.galleryDock(600,600,400,true).height,42);
+PVI.CTL_ACTIONS=element();
+PVI.CTL_ACTION_TOGGLE=element();
+PVI.setActionsExpanded(true);
+assert.equal(PVI.CTL_ACTIONS.style.values.display,"flex");
+assert.equal(PVI.CTL_ACTION_TOGGLE.attributes["aria-expanded"],"true");
+PVI.setActionsExpanded(false);
+assert.equal(PVI.CTL_ACTIONS.style.values.display,"none");
+assert.equal(PVI.CTL_ACTION_TOGGLE.attributes["aria-expanded"],"false");
+console.log("PASS: compact standalone media dock and action menu visibility");
