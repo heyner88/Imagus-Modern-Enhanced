@@ -149,6 +149,44 @@ try:
         assert driver.execute_async_script("""const done=arguments[arguments.length-1];
             browser.storage.local.get('hz').then(x=>done(JSON.parse(x.hz).siteProfiles.length===0),()=>done(false));""")
         report["checks"].append({"name":"site_profiles_editor_create_edit_delete","status":"passed"})
+        # Open the actual popup document as a tab for WebDriver access.
+        # Its profile loader uses real browser tab IDs and the background API.
+        fixture_id=driver.execute_async_script("""const done=arguments[arguments.length-1];
+            browser.tabs.create({url:arguments[0],active:false}).then(t=>done(t.id),()=>done(null));""",
+            f"http://127.0.0.1:{server.server_port}/index.html")
+        assert isinstance(fixture_id,int)
+        driver.get(f"moz-extension://{extension_uuid}/options.html?ci=toolbar#profiles/127.0.0.1")
+        settings_wait.until(lambda d:d.find_element(By.ID,"site_profile_host").get_attribute("value")=="127.0.0.1")
+        Select(driver.find_element(By.ID,"site_profile_adaptive")).select_by_value("on")
+        driver.find_element(By.ID,"site_profile_save").click()
+        settings_wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR,'button[aria-label="Edit 127.0.0.1"]')))
+        driver.get(f"moz-extension://{extension_uuid}/popup.html")
+        settings_wait.until(lambda d:"HTTP(S)" in d.find_element(By.ID,"profile_summary").text)
+        assert not driver.find_element(By.ID,"open_site_profile").is_enabled()
+        driver.execute_script("loadCurrentSiteProfile(arguments[0])",fixture_id)
+        settings_wait.until(lambda d:d.find_element(By.ID,"open_site_profile").text=="Edit site profile" and d.find_element(By.ID,"open_site_profile").is_enabled())
+        assert driver.find_element(By.ID,"profile_host").text=="127.0.0.1"
+        assert driver.find_element(By.ID,"profile_adaptive").text=="Enabled · Custom"
+        assert "Global" in driver.find_element(By.ID,"profile_delay").text
+        # Capture the destination without closing the WebDriver-controlled tab.
+        destination=driver.execute_script("""let route;openOptions=h=>{route=h;};
+            document.getElementById('open_site_profile').click();return route;""")
+        assert destination=="#profiles/127.0.0.1",destination
+        driver.get(f"moz-extension://{extension_uuid}/options.html?ci=toolbar-edit"+destination)
+        settings_wait.until(lambda d:d.find_element(By.ID,"site_profile_host").get_attribute("value")=="127.0.0.1")
+        assert Select(driver.find_element(By.ID,"site_profile_adaptive")).first_selected_option.get_attribute("value")=="on"
+        driver.find_element(By.CSS_SELECTOR,'button[aria-label="Delete 127.0.0.1"]').click()
+        settings_wait.until(EC.alert_is_present()).accept()
+        settings_wait.until(lambda d:"No site profiles yet" in d.find_element(By.ID,"site_profiles_list").text)
+        driver.get(f"moz-extension://{extension_uuid}/popup.html?ci=global")
+        settings_wait.until(lambda d:"HTTP(S)" in d.find_element(By.ID,"profile_summary").text)
+        driver.execute_script("loadCurrentSiteProfile(arguments[0])",fixture_id)
+        settings_wait.until(lambda d:d.find_element(By.ID,"open_site_profile").text=="Create site profile" and d.find_element(By.ID,"open_site_profile").is_enabled())
+        assert driver.find_element(By.ID,"profile_summary").text=="Using global preferences"
+        driver.execute_async_script("""const done=arguments[arguments.length-1];
+            browser.tabs.remove(arguments[0]).then(()=>done(true),()=>done(false));""",fixture_id)
+        report["checks"].append({"name":"toolbar_site_profile_summary_and_editor_route","status":"passed"})
+
         driver.get(f"moz-extension://{extension_uuid}/options.html#settings")
         settings_wait.until(lambda d:d.execute_script("return document.body.style.display==='block' && typeof cfg!=='undefined' && cfg && cfg.hz"))
         # Verify actual computed card backgrounds in every supported theme.
