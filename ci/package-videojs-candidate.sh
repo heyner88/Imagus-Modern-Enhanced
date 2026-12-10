@@ -16,9 +16,9 @@ const fs=require("node:fs"), file=process.argv[2];
 const manifest=JSON.parse(fs.readFileSync(file,"utf8"));
 const entry=manifest.content_scripts.find(s=>s.js&&s.js.includes("includes/content.js"));
 if(!entry) throw Error("Missing hover content script");
-entry.js.unshift("vendor/videojs/video.min.js","includes/managed-video.js");
-entry.css=["vendor/videojs/video-js.min.css",...(entry.css||[])];
-manifest.content_security_policy="script-src 'self'; object-src 'self'; worker-src 'self' blob:";
+entry.js.unshift("includes/managed-video.js");
+manifest.web_accessible_resources=[...(manifest.web_accessible_resources||[]),"managed-player.html"];
+manifest.content_security_policy="script-src 'self'; object-src 'self'; worker-src 'self' blob:; media-src 'self' blob: http: https:";
 fs.writeFileSync(file,JSON.stringify(manifest,null,2)+"\n");
 NODE
 mkdir -p "$(dirname "$output")"
