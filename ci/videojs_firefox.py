@@ -164,12 +164,27 @@ with tempfile.TemporaryDirectory() as tmp:
         driver.get(f"http://127.0.0.1:{server.server_port}/hover.html")
         wait = WebDriverWait(driver, 35)
         for protocol in ("hls", "dash"):
+            driver.execute_script("""
+                window.hoverPolicyViolations=[];
+                document.addEventListener('securitypolicyviolation',e=>window.hoverPolicyViolations.push({directive:e.effectiveDirective,blocked:e.blockedURI}));
+            """)
             ActionChains(driver).move_to_element(driver.find_element(By.ID, protocol)).perform()
-            wait.until(lambda d: d.execute_script("""
-                const shell=document.querySelector('.imagus-managed-video');
-                const v=shell&&shell.querySelector('video');
-                return !!(v&&v.videoWidth>0&&v.currentTime>0.5&&shell.checkVisibility());
-            """))
+            try:
+                WebDriverWait(driver, 22).until(lambda d: d.execute_script("""
+                    const shell=document.querySelector('.imagus-managed-video');
+                    const v=shell&&shell.querySelector('video');
+                    return !!(v&&v.videoWidth>0&&v.currentTime>0.5&&shell.checkVisibility());
+                """))
+            except TimeoutException:
+                print("Hover startup state:",driver.execute_script("""
+                    const shell=document.querySelector('.imagus-managed-video'),v=shell&&shell.querySelector('video');
+                    return {shell:!!shell,visible:shell&&shell.checkVisibility(),
+                        video:v&&{src:v.currentSrc,ready:v.readyState,network:v.networkState,
+                        time:v.currentTime,width:v.videoWidth,paused:v.paused,muted:v.muted,
+                        error:v.error&&v.error.message,buffered:v.buffered.length? v.buffered.end(0):0},
+                        policyViolations:window.hoverPolicyViolations};
+                """),flush=True)
+                raise
             ActionChains(driver).move_to_element(driver.find_element(By.ID, "away")).perform()
             wait.until(lambda d: d.execute_script("return !document.querySelector('.imagus-managed-video')"))
             print("PASS: actual hover preview and disposal", protocol, flush=True)
