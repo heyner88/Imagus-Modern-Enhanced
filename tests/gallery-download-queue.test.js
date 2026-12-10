@@ -1,0 +1,18 @@
+const fs=require("node:fs"), vm=require("node:vm"), assert=require("node:assert/strict");
+const source=fs.readFileSync("js/app_bg.js","utf8");
+const started=[], timers=[], callbacks=[];
+const ctx=vm.createContext({window:{},URL,setTimeout:fn=>timers.push(fn),performSaveURI:(item,done)=>{started.push(item);callbacks.push(done);}});
+vm.runInContext(source.slice(source.indexOf("var gallerySaveQueue = [];")),ctx);
+const item=n=>({url:"https://example.com/"+n+".jpg",filename:n+".jpg",priorityExt:"jpg$",mimetoext:"{}",ext:"jpg"});
+assert.equal(ctx.window.saveGalleryBatch([item(1),item(2)],true),2);
+assert.equal(started.length,1);
+assert.equal(started[0].isPrivate,true);
+assert.equal(ctx.window.saveGalleryBatch(Array.from({length:49},(_,i)=>item(i+3)),false),0);
+assert.equal(ctx.window.saveGalleryBatch([{...item(3),url:"file:///tmp/a.jpg"}],false),0);
+assert.equal(ctx.window.saveGalleryBatch([{...item(3),filename:"../a.jpg"}],false),0);
+callbacks.shift()(); timers.shift()();
+assert.equal(started.length,2);
+assert.equal(started[1].url,item(2).url);
+callbacks.shift()(); timers.shift()();
+assert.equal(ctx.gallerySaveActive,false);
+console.log("PASS: bounded FIFO, private context, invalid batch rejection, no eviction");
