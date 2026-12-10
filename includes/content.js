@@ -1425,12 +1425,30 @@ function colorWithAlpha(value, alpha, fallback) {
             if (!Number.isFinite(x) || !Number.isFinite(y) || !PVI.DIV || !PVI.CTL) return false;
             var media = PVI.DIV.getBoundingClientRect(), controls = PVI.CTL.getBoundingClientRect();
             var target = PVI.TRG && PVI.TRG.getBoundingClientRect ? PVI.TRG.getBoundingClientRect() : media;
-            // Keep the direct corridor between the original hover target and
-            // the viewer usable, including the small gap at its footer.
-            return x >= Math.min(media.left,controls.left,target.left)-8 &&
-                x <= Math.max(media.right,controls.right,target.right)+8 &&
-                y >= Math.min(media.top,controls.top,target.top)-8 &&
-                y <= Math.max(media.bottom,controls.bottom,target.bottom)+8;
+            // The convex corridor covers direct travel between target, media
+            // and controls without retaining unrelated bounding-box corners.
+            var points = [];
+            [target,media,controls].forEach(function (r) {
+                if (r.right <= r.left || r.bottom <= r.top) return;
+                points.push([r.left-8,r.top-8],[r.right+8,r.top-8],
+                    [r.right+8,r.bottom+8],[r.left-8,r.bottom+8]);
+            });
+            if (!points.length) return false;
+            points.sort(function (a,b) { return a[0]-b[0] || a[1]-b[1]; });
+            function cross(a,b,c) {
+                return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+            }
+            function half(list) {
+                var out=[];
+                list.forEach(function (p) {
+                    while (out.length>1 && cross(out[out.length-2],out[out.length-1],p)<=0) out.pop();
+                    out.push(p);
+                });
+                out.pop();
+                return out;
+            }
+            var hull=half(points).concat(half(points.slice().reverse())), p=[x,y];
+            return hull.length>=3 && hull.every(function (a,i) { return cross(a,hull[(i+1)%hull.length],p)>=0; });
         },
         galleryDock: function (width,viewportWidth,viewportHeight) {
             // A viewport-based width keeps controls stationary as media sizes
