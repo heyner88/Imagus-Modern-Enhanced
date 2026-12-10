@@ -1419,7 +1419,7 @@ function colorWithAlpha(value, alpha, fallback) {
         },
         // Keep a bounded window around the current one-based album position.
         galleryInteractive: function () {
-            return cfg.hz.popupLayout === "gallery" && (PVI.state === 4 || (PVI.state === 3 && PVI.CTL && PVI.CTL.parentNode === doc.documentElement)) && !!PVI.galleryState();
+            return !!(cfg.hz.popupLayout && cfg.hz.popupLayout !== "minimal" && PVI.CTL && (PVI.state === 4 || (PVI.state === 3 && PVI.CTL.parentNode === doc.documentElement && PVI.galleryState())));
         },
         galleryContainsPoint: function (x,y) {
             if (!Number.isFinite(x) || !Number.isFinite(y) || !PVI.DIV || !PVI.CTL) return false;
@@ -1450,11 +1450,11 @@ function colorWithAlpha(value, alpha, fallback) {
             var hull=half(points).concat(half(points.slice().reverse())), p=[x,y];
             return hull.length>=3 && hull.every(function (a,i) { return cross(a,hull[(i+1)%hull.length],p)>=0; });
         },
-        galleryDock: function (width,viewportWidth,viewportHeight) {
+        galleryDock: function (width,viewportWidth,viewportHeight,compact) {
             // A viewport-based width keeps controls stationary as media sizes
             // change. Normal fit reserves the footer area below the media.
             var panelWidth = Math.max(1,Math.min(900,viewportWidth-12));
-            var panelHeight = Math.min(94,Math.max(36,viewportHeight-24));
+            var panelHeight = Math.min(compact ? 42 : 94,Math.max(36,viewportHeight-24));
             return {width:panelWidth,height:panelHeight,
                 left:Math.max(6,Math.round((viewportWidth-panelWidth)/2)),
                 top:Math.max(6,viewportHeight-panelHeight-6)};
@@ -1467,17 +1467,17 @@ function colorWithAlpha(value, alpha, fallback) {
             ctl.style.setProperty("flex-wrap",active?"nowrap":"wrap","important");
             ctl.style.setProperty("justify-content",active?"flex-start":"flex-end","important");
             if (active) {
-                var dock = PVI.galleryDock(winW,winW,winH);
+                var dock = PVI.galleryDock(winW,winW,winH,!PVI.galleryState() || cfg.hz.popupLayout !== "gallery");
                 ctl.style.setProperty("left",dock.left+"px","important");
                 ctl.style.setProperty("right","auto","important");
                 ctl.style.setProperty("bottom","6px","important");
                 ctl.style.setProperty("width",dock.width+"px","important");
                 ctl.style.setProperty("height",dock.height+"px","important");
                 ctl.style.setProperty("display","grid","important");
-                ctl.style.setProperty("grid-template-rows","minmax(0,1fr) minmax(0,1fr)","important");
-                ctl.style.setProperty("grid-template-columns","repeat(12,max-content)","important");
+                ctl.style.setProperty("grid-template-rows",PVI.galleryState() && cfg.hz.popupLayout === "gallery" ? "minmax(0,1fr) minmax(0,1fr)" : "minmax(0,1fr)","important");
+                ctl.style.setProperty("grid-template-columns","repeat(3,max-content) minmax(0,1fr) max-content","important");
                 ctl.style.setProperty("grid-auto-flow","column","important");
-                ctl.style.setProperty("overflow","auto","important");
+                ctl.style.setProperty("overflow","visible","important");
                 ctl.style.setProperty("background","#172033","important");
                 ctl.style.setProperty("padding","5px","important");
                 ctl.style.setProperty("border-radius","8px","important");
@@ -1611,12 +1611,18 @@ function colorWithAlpha(value, alpha, fallback) {
                 button.style.setProperty("cursor",enabled ? "pointer" : "default","important");
             });
         },
+        setActionsExpanded: function (expanded) {
+            if (!PVI.CTL_ACTIONS || !PVI.CTL_ACTION_TOGGLE) return;
+            PVI._actionsExpanded = !!expanded;
+            PVI.CTL_ACTION_TOGGLE.setAttribute("aria-expanded",String(!!expanded));
+            PVI.CTL_ACTIONS.style.setProperty("display",expanded?"flex":"none","important");
+        },
         createPopupControls: function () {
             if (PVI.CTL) {
                 return;
             }
 
-            var ctl = doc.createElement("div"),
+            var ctl = doc.createElement("div"), actions = doc.createElement("div"),
                 addButton = function (action, label, title) {
                     var button = doc.createElement("button");
                     var actionLabels = {
@@ -1645,7 +1651,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     button.IMGS_ = true;
                     button.style.cssText =
                         "min-width:26px !important; height:26px !important; padding:2px 6px !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:6px !important; background:rgba(255,255,255,.92) !important; color:#172033 !important; cursor:pointer !important; font:600 12px/1 system-ui,sans-serif !important;";
-                    ctl.appendChild(button);
+                    (action === "prev" || action === "next" ? ctl : actions).appendChild(button);
                 };
 
             ctl.className = "imagus-popup-controls";
@@ -1665,6 +1671,43 @@ function colorWithAlpha(value, alpha, fallback) {
             addButton("fullscreen", "⛶", "Toggle full zoom");
             addButton("pin", "📌 Pin", "Pin popup");
 
+            var actionToggle = doc.createElement("button");
+            actionToggle.type = "button";
+            actionToggle.IMGS_ = true;
+            actionToggle.textContent = "⋯ Actions";
+            actionToggle.setAttribute("aria-expanded","false");
+            actionToggle.setAttribute("aria-label","Media actions");
+            actionToggle.style.cssText = "padding:4px 12px !important; border:1px solid #64748b !important; border-radius:6px !important; background:#263449 !important; color:white !important; font:600 12px system-ui,sans-serif !important; cursor:pointer !important;";
+            actions.className = "imagus-media-actions";
+            actions.IMGS_ = true;
+            actions.setAttribute("role","group");
+            actions.setAttribute("aria-label","Media actions");
+            actions.style.cssText = "display:none !important; position:absolute !important; bottom:100% !important; right:0 !important; max-width:min(420px,calc(100vw - 24px)) !important; width:max-content !important; flex-wrap:wrap !important; gap:5px !important; background:#172033 !important; border:1px solid #64748b !important; border-radius:8px !important; padding:8px !important; box-sizing:border-box !important;";
+            var actionWrap = doc.createElement("div");
+            actionWrap.IMGS_ = true;
+            actionWrap.style.cssText = "position:relative !important; grid-row:1 !important; grid-column:5 !important; justify-self:end !important;";
+            actionWrap.appendChild(actionToggle);
+            actionWrap.appendChild(actions);
+            ctl.appendChild(actionWrap);
+            PVI.CTL_ACTIONS = actions;
+            PVI.CTL_ACTION_TOGGLE = actionToggle;
+            actionWrap.onmouseenter = function () { PVI.setActionsExpanded(true); };
+            actionWrap.onmouseleave = function () {
+                if (!actionWrap.contains(doc.activeElement)) PVI.setActionsExpanded(false);
+            };
+            actionWrap.onfocusout = function (e) {
+                if (!actionWrap.contains(e.relatedTarget) && !actionWrap.matches(":hover")) PVI.setActionsExpanded(false);
+            };
+            actionToggle.onclick = function (e) {
+                e.preventDefault(); e.stopPropagation();
+                PVI.setActionsExpanded(e.detail ? true : !PVI._actionsExpanded);
+            };
+            actionWrap.onkeydown = function (e) {
+                if (e.key === "Escape" && PVI._actionsExpanded) {
+                    e.stopPropagation(); e.preventDefault();
+                    PVI.setActionsExpanded(false); actionToggle.focus();
+                }
+            };
             var info = doc.createElement("span");
             info.setAttribute("data-action", "info");
             info.style.cssText =
@@ -1855,12 +1898,12 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
 
                 buttons[i].style.setProperty("display",visible ? "inline-block" : "none","important");
-                buttons[i].style.setProperty("background",isAlbum?"#263449":"rgba(255,255,255,.92)","important");
-                buttons[i].style.setProperty("color",isAlbum?"#f8fafc":"#172033","important");
+                buttons[i].style.setProperty("background","#263449","important");
+                buttons[i].style.setProperty("color","#f8fafc","important");
                 buttons[i].style.setProperty("grid-row",isAlbum?"1":"auto","important");
             }
 
-            PVI.setGalleryDock(isAlbum);
+            PVI.setGalleryDock(layout !== "minimal");
             if (PVI.CTL_THUMBS) {
                 PVI.CTL_THUMBS.style.setProperty("grid-row",isAlbum?"2":"auto","important");
                 PVI.CTL_THUMBS.style.setProperty("grid-column",isAlbum?"1 / -1":"auto","important");
@@ -4090,8 +4133,8 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
             }
 
-            if (msg === false && PVI.BOX === PVI.DIV && cfg.hz.popupLayout === "gallery" && PVI.galleryState() && !PVI.fullZm && !(PVI.DIV.curdeg % 360)) {
-                var dock = PVI.galleryDock(winW,winW,winH), margin = 12,
+            if (msg === false && PVI.BOX === PVI.DIV && cfg.hz.popupLayout && cfg.hz.popupLayout !== "minimal" && !PVI.fullZm && !(PVI.DIV.curdeg % 360)) {
+                var dock = PVI.galleryDock(winW,winW,winH,!PVI.galleryState() || cfg.hz.popupLayout !== "gallery"), margin = 12,
                     availableW = Math.max(1,winW-PVI.DBOX.wm-PVI.DBOX.wpb-margin),
                     availableH = Math.max(1,dock.top-PVI.DBOX.hm-PVI.DBOX.hpb-margin-20),
                     scale = Math.min(1,availableW/w,availableH/h,
@@ -5327,6 +5370,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
             PVI.clearGalleryControls();
             PVI.clearGalleryThumbnails();
+            PVI.setActionsExpanded(false);
             if (PVI.CTL && PVI.CTL.parentNode !== PVI.DIV) PVI.DIV.appendChild(PVI.CTL);
             PVI.DIV.style.width = PVI.DIV.style.height = "0";
 
@@ -6622,7 +6666,8 @@ function colorWithAlpha(value, alpha, fallback) {
                 e.target &&
                 PVI.DIV &&
                 !PVI.DIV.contains(e.target) &&
-                e.target !== PVI.TRG
+                !(PVI.CTL && PVI.CTL.contains(e.target)) &&
+                PVI.CNT === PVI.IMG && e.target !== PVI.TRG
             ) {
                 if (PVI.createPinnedCard()) {
                     PVI.pinned = false;
