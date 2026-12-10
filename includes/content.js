@@ -2255,6 +2255,37 @@ function colorWithAlpha(value, alpha, fallback) {
 
             PVI.updatePopupControls();
         },
+        // Choose a position only when a new card is created. Existing cards
+        // retain their user-selected geometry and the new card retains its size.
+        pinnedPlacement: function (rect, viewportWidth, viewportHeight, occupied) {
+            var width=Math.min(viewportWidth,Math.max(40,rect.width)),
+                height=Math.min(viewportHeight,Math.max(40,rect.height)),
+                maxX=Math.max(0,viewportWidth-width),maxY=Math.max(0,viewportHeight-height),
+                clamp=function(value,max){return Math.max(0,Math.min(max,value));},
+                preferredX=clamp(rect.left,maxX),preferredY=clamp(rect.top,maxY);
+            var boxes=occupied.filter(function(b){return b.right>b.left&&b.bottom>b.top;});
+            if (!boxes.length) return {left:preferredX,top:preferredY};
+            // Bounded candidates: edges, a uniform screen grid and positions
+            // adjacent to up to 16 recent cards. Score against every card.
+            var xs=new Set([0,maxX,preferredX]),ys=new Set([0,maxY,preferredY]);
+            for(var i=1;i<5;i++){xs.add(maxX*i/5);ys.add(maxY*i/5);}
+            boxes.slice(-16).forEach(function(b){
+                xs.add(clamp(b.left-width-8,maxX));xs.add(clamp(b.right+8,maxX));
+                ys.add(clamp(b.top-height-8,maxY));ys.add(clamp(b.bottom+8,maxY));
+            });
+            var best=null;
+            xs.forEach(function(x){ys.forEach(function(y){
+                var overlap=0;
+                boxes.forEach(function(b){
+                    overlap+=Math.max(0,Math.min(x+width,b.right)-Math.max(x,b.left))*
+                        Math.max(0,Math.min(y+height,b.bottom)-Math.max(y,b.top));
+                });
+                var distance=(x-preferredX)*(x-preferredX)+(y-preferredY)*(y-preferredY);
+                if (!best || overlap<best.overlap || (overlap===best.overlap&&distance<best.distance))
+                    best={left:x,top:y,overlap:overlap,distance:distance};
+            });});
+            return {left:best.left,top:best.top};
+        },
         resizePinnedCard: function (card, width, height) {
             var rect, left, top, maxLeft, maxTop;
 
@@ -2601,6 +2632,10 @@ function colorWithAlpha(value, alpha, fallback) {
             card.appendChild(toolbar);
             doc.documentElement.appendChild(card);
             PVI.resizePinnedCard(card, rect.width, rect.height);
+            var placement=PVI.pinnedPlacement(card.getBoundingClientRect(),winW,winH,
+                PVI.pins.map(function(item){return item.getBoundingClientRect();}));
+            card.style.setProperty("left",placement.left+"px","important");
+            card.style.setProperty("top",placement.top+"px","important");
             if (!PVI.pins.length) win.addEventListener("resize", PVI.reflowPinnedCards);
             PVI.pins.push(card);
             return true;
