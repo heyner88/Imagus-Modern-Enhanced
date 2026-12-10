@@ -142,3 +142,18 @@ assert.equal(PVI._gallerySelected.size,0);
 PVI.gallerySelectionAction("mode");
 assert.equal(PVI._gallerySelecting,false);
 console.log("PASS: selected image URLs, HD priority, bounded selection");
+
+const placementStart=source.indexOf("        pinnedPlacement: function"),placementEnd=source.indexOf("        resizePinnedCard: function",placementStart);
+vm.runInContext("Object.assign(PVI,({"+source.slice(placementStart,placementEnd)+"}));",ctx);
+const preferred={left:20,top:30,width:300,height:200};
+assert.deepEqual(json(PVI.pinnedPlacement(preferred,1000,700,[])),{left:20,top:30});
+const box={left:20,top:30,right:320,bottom:230};
+const pos=PVI.pinnedPlacement(preferred,1000,700,[box]);
+const overlap=(p,w,h,b)=>Math.max(0,Math.min(p.left+w,b.right)-Math.max(p.left,b.left))*Math.max(0,Math.min(p.top+h,b.bottom)-Math.max(p.top,b.top));
+assert.equal(overlap(pos,300,200,box),0);
+assert.deepEqual(box,{left:20,top:30,right:320,bottom:230});
+const crowded=PVI.pinnedPlacement({left:0,top:0,width:400,height:300},500,400,[{left:0,top:0,right:400,bottom:300}]);
+assert.deepEqual(json(crowded),{left:100,top:100});
+assert.deepEqual(json(PVI.pinnedPlacement({left:-20,top:900,width:3000,height:3000},500,400,[box])),{left:0,top:0});
+assert.deepEqual(json(PVI.pinnedPlacement(preferred,1000,700,[box])),json(pos));
+console.log("PASS: pinned placement preserves existing cards, avoids available overlap, clamps and minimizes crowded overlap");
