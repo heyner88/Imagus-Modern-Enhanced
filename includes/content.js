@@ -1479,6 +1479,11 @@ function colorWithAlpha(value, alpha, fallback) {
                     var media = PVI.DIV.getBoundingClientRect();
                     if (media.width > 0 && media.height > 0) {
                         mediaBottom = media.bottom;
+                        // Media can extend beyond the popup box due to border,
+                        // padding or animation geometry. Use both rendered bounds.
+                        if (PVI.CNT && PVI.CNT.getBoundingClientRect) {
+                            mediaBottom = Math.max(mediaBottom,PVI.CNT.getBoundingClientRect().bottom);
+                        }
                         if (PVI.CAP && PVI.CAP.getClientRects().length) {
                             mediaBottom = Math.max(mediaBottom,PVI.CAP.getBoundingClientRect().bottom);
                         }
