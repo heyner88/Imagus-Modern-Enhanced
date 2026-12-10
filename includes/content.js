@@ -1459,7 +1459,7 @@ function colorWithAlpha(value, alpha, fallback) {
         galleryDock: function (width,viewportWidth,viewportHeight,compact,mediaBottom) {
             // Keep a stable horizontal dock width and reserve maximum footer space
             // for normal fit. Once media is positioned, attach the dock below it.
-            var panelWidth = Math.max(1,Math.min(900,viewportWidth-12));
+            var panelWidth = Math.max(1,Math.min(compact?900:640,viewportWidth-12));
             var panelHeight = compact ? 0 : Math.min(94,Math.max(36,viewportHeight-24));
             var limit = Math.max(6,viewportHeight-panelHeight-6);
             var top = !compact && Number.isFinite(mediaBottom) ? Math.max(6,Math.min(limit,Math.ceil(mediaBottom)+6)) : limit;
@@ -1520,13 +1520,15 @@ function colorWithAlpha(value, alpha, fallback) {
                 ctl.style.setProperty("grid-template-columns","repeat(3,max-content) minmax(0,1fr) max-content","important");
                 ctl.style.setProperty("grid-auto-flow","column","important");
                 ctl.style.setProperty("overflow","visible","important");
-                ctl.style.setProperty("background",dock.height?"#172033":"transparent","important");
+                ctl.style.setProperty("background",dock.height?"#111827":"transparent","important");
+                ctl.style.setProperty("border",dock.height?"1px solid #475569":"0","important");
+                ctl.style.setProperty("box-shadow",dock.height?"0 6px 20px rgba(0,0,0,.28)":"none","important");
                 ctl.style.setProperty("padding",dock.height?"5px":"0","important");
-                ctl.style.setProperty("border-radius","8px","important");
+                ctl.style.setProperty("border-radius","12px","important");
                 ctl.style.setProperty("box-sizing","border-box","important");
                 ctl.style.setProperty("align-items","center","important");
             } else {
-                ["top","width","height","grid-template-rows","grid-template-columns","grid-auto-flow","overflow","background","padding","border-radius","box-sizing","pointer-events"].forEach(function (key) {ctl.style.removeProperty(key);});
+                ["top","width","height","border","box-shadow","grid-template-rows","grid-template-columns","grid-auto-flow","overflow","background","padding","border-radius","box-sizing","pointer-events"].forEach(function (key) {ctl.style.removeProperty(key);});
                 ctl.style.setProperty("left","6px","important");
                 ctl.style.setProperty("right","6px","important");
                 ctl.style.setProperty("bottom","6px","important");
@@ -1662,11 +1664,12 @@ function colorWithAlpha(value, alpha, fallback) {
                 toggle = doc.createElement("button");
                 toggle.type = "button"; toggle.IMGS_ = true;
                 toggle.setAttribute("data-gallery-load","");
-                toggle.style.cssText = "flex:0 0 auto !important; border:1px solid #64748b !important; border-radius:5px !important; padding:4px 6px !important; background:#172033 !important; color:white !important; font:11px system-ui,sans-serif !important; cursor:pointer !important;";
+                toggle.style.cssText = "flex:0 0 auto !important; border:1px solid #475569 !important; border-radius:7px !important; padding:5px 8px !important; background:#202c3d !important; color:#f1f5f9 !important; font:600 11px system-ui,sans-serif !important; cursor:pointer !important;";
             }
             toggle.textContent = PVI._galleryThumbnailLoads ? "Hide previews" : "Load previews";
             toggle.title = "Preview images may load the original file; at most five new image requests per gallery session.";
             toggle.setAttribute("aria-pressed",String(!!PVI._galleryThumbnailLoads));
+            toggle.style.setProperty("background",PVI._galleryThumbnailLoads?"#375b89":"#202c3d","important");
             if (!toggle.parentNode) strip.appendChild(toggle);
             var selected=PVI._gallerySelected || (PVI._gallerySelected=new Set());
             // Keep controls attached so selection changes preserve keyboard focus.
@@ -1676,13 +1679,14 @@ function colorWithAlpha(value, alpha, fallback) {
                 if (!b) {
                     b=doc.createElement("button"); b.type="button"; b.IMGS_=true;
                     b.setAttribute("data-gallery-select",action);
-                    b.style.cssText="flex:0 0 auto !important;padding:5px 8px !important;border:1px solid #64748b !important;border-radius:6px !important;background:#263449 !important;color:#f1f5f9 !important;font:600 11px system-ui,sans-serif !important;cursor:pointer !important;";
+                    b.style.cssText="flex:0 0 auto !important;padding:5px 8px !important;border:1px solid #475569 !important;border-radius:7px !important;background:#202c3d !important;color:#f1f5f9 !important;font:600 11px system-ui,sans-serif !important;cursor:pointer !important;";
                     strip.appendChild(b);
                 }
                 desiredControls.add(action);
                 if (b.textContent!==label) b.textContent=label;
                 b.disabled=!!disabled;
                 b.style.setProperty("opacity",b.disabled?".45":"1","important");
+                b.style.setProperty("background",action==="download"&&!b.disabled?"#245b9e":action==="mode"&&PVI._gallerySelecting?"#375b89":"#202c3d","important");
                 return b;
             }
             var mode=selectionButton("mode",PVI._gallerySelecting?"Done":"Select",false);
@@ -1721,7 +1725,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     button = doc.createElement("button");
                     button.type = "button"; button.IMGS_ = true;
                     button.setAttribute("data-gallery-index",String(index));
-                    button.style.cssText = "position:relative !important; flex:0 0 44px !important; width:44px !important; height:34px !important; padding:0 !important; overflow:hidden !important; border:2px solid #64748b !important; border-radius:5px !important; background:#172033 !important; color:white !important; font:600 11px system-ui,sans-serif !important; cursor:pointer !important;";
+                    button.style.cssText = "position:relative !important; flex:0 0 44px !important; width:44px !important; height:34px !important; padding:0 !important; overflow:hidden !important; border:2px solid #475569 !important; border-radius:7px !important; background:#202c3d !important; color:white !important; font:600 11px system-ui,sans-serif !important; cursor:pointer !important;";
                     var number = doc.createElement("span");
                     number.textContent = String(index); number.IMGS_ = true;
                     number.style.cssText = "position:absolute !important; bottom:0 !important; left:0 !important; padding:1px 4px !important; background:rgba(15,23,42,.85) !important; color:white !important; z-index:1 !important; pointer-events:none !important;";
@@ -1739,7 +1743,8 @@ function colorWithAlpha(value, alpha, fallback) {
                     mark.style.setProperty("background",selected.has(index)?"#2563eb":"#172033","important");
                 } else {button.removeAttribute("aria-pressed");if(mark)mark.remove();}
                 button.setAttribute("aria-current",active?"true":"false");
-                button.style.setProperty("border-color",selected.has(index)?"#60a5fa":active?"#6ea8ff":"#64748b","important");
+                button.style.setProperty("border-color",selected.has(index)?"#60a5fa":active?"#93c5fd":"#475569","important");
+                button.style.setProperty("background",active?"#375b89":"#202c3d","important");
                 var image = button.querySelector("img");
                 if (!PVI._galleryThumbnailLoads && image) image.remove();
                 if (PVI._galleryThumbnailLoads && !image) {
@@ -1960,7 +1965,7 @@ function colorWithAlpha(value, alpha, fallback) {
             thumbnails.IMGS_ = true;
             thumbnails.setAttribute("role","group");
             thumbnails.setAttribute("aria-label","Gallery thumbnail navigation");
-            thumbnails.style.cssText = "display:none !important; flex:1 1 100% !important; order:1000 !important; min-width:0 !important; max-width:100% !important; gap:4px !important; align-items:center !important; overflow-x:auto !important; padding:4px !important; background:rgba(15,23,42,.8) !important; border-radius:6px !important; box-sizing:border-box !important;";
+            thumbnails.style.cssText = "display:none !important; flex:1 1 100% !important; order:1000 !important; min-width:0 !important; max-width:100% !important; gap:5px !important; align-items:center !important; overflow-x:auto !important; padding:3px !important; background:#0f172a !important; border-radius:8px !important; box-sizing:border-box !important;";
             ctl.appendChild(thumbnails);
             PVI.CTL_THUMBS = thumbnails;
 
