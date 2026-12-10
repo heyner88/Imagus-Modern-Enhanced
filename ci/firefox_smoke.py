@@ -688,9 +688,9 @@ try:
             assert not driver.find_element(By.CSS_SELECTOR,'.imagus-media-actions button[data-action="'+action+'"]').is_displayed(),action
         driver.execute_script("arguments[0].dataset.ciPlayer='original';",video)
         ActionChains(driver).move_to_element(pin).click().perform()
-        settings_wait.until(lambda d:d.execute_script("return !!document.querySelector('[data-pinned=true] video[data-ci-player=original]')"))
-        ActionChains(driver).move_to_element(driver.find_element(By.ID,"away")).perform()
+        # Independent card must exist immediately, before any mouse movement.
         card=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-pinned-card[data-pin-media="video"]')))
+        ActionChains(driver).move_to_element(driver.find_element(By.ID,"away")).perform()
         assert driver.execute_script("return arguments[0].contains(arguments[1])&&arguments[1].controls&&arguments[1].src.endsWith('/fixture.webm')",card,video)
         assert driver.execute_script("return document.querySelector('[data-pinned=true]')===null")
         assert driver.execute_script("return arguments[0].querySelector('video[data-ci-player=original]')===arguments[1]",card,video)
