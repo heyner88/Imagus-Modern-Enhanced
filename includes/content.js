@@ -1433,10 +1433,9 @@ function colorWithAlpha(value, alpha, fallback) {
                 y <= Math.max(media.bottom,controls.bottom,target.bottom)+8;
         },
         galleryDock: function (width,viewportWidth,viewportHeight) {
-            // Fixed-width scrolling rows keep height deterministic, even for
-            // narrow portrait media. The footer is a sibling of the media,
-            // so zoom/pan/rotation cannot obscure it.
-            var panelWidth = Math.min(Math.max(1,viewportWidth-12),Math.max(280,Math.min(900,width)));
+            // A viewport-based width keeps controls stationary as media sizes
+            // change. Normal fit reserves the footer area below the media.
+            var panelWidth = Math.max(1,Math.min(900,viewportWidth-12));
             var panelHeight = Math.min(94,Math.max(36,viewportHeight-24));
             return {width:panelWidth,height:panelHeight,
                 left:Math.max(6,Math.round((viewportWidth-panelWidth)/2)),
@@ -1450,7 +1449,7 @@ function colorWithAlpha(value, alpha, fallback) {
             ctl.style.setProperty("flex-wrap",active?"nowrap":"wrap","important");
             ctl.style.setProperty("justify-content",active?"flex-start":"flex-end","important");
             if (active) {
-                var dock = PVI.galleryDock(parseInt(PVI.DIV.style.width,10)||winW,winW,winH);
+                var dock = PVI.galleryDock(winW,winW,winH);
                 ctl.style.setProperty("left",dock.left+"px","important");
                 ctl.style.setProperty("right","auto","important");
                 ctl.style.setProperty("bottom","6px","important");
@@ -1459,6 +1458,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 ctl.style.setProperty("display","grid","important");
                 ctl.style.setProperty("grid-template-rows","minmax(0,1fr) minmax(0,1fr)","important");
                 ctl.style.setProperty("grid-template-columns","repeat(12,max-content)","important");
+                ctl.style.setProperty("grid-auto-flow","column","important");
                 ctl.style.setProperty("overflow","auto","important");
                 ctl.style.setProperty("background","#172033","important");
                 ctl.style.setProperty("padding","5px","important");
@@ -1466,7 +1466,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 ctl.style.setProperty("box-sizing","border-box","important");
                 ctl.style.setProperty("align-items","center","important");
             } else {
-                ["width","height","grid-template-rows","grid-template-columns","overflow","background","padding","border-radius","box-sizing"].forEach(function (key) {ctl.style.removeProperty(key);});
+                ["width","height","grid-template-rows","grid-template-columns","grid-auto-flow","overflow","background","padding","border-radius","box-sizing"].forEach(function (key) {ctl.style.removeProperty(key);});
                 ctl.style.setProperty("left","6px","important");
                 ctl.style.setProperty("right","6px","important");
                 ctl.style.setProperty("bottom","6px","important");
@@ -4073,7 +4073,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             if (msg === false && PVI.BOX === PVI.DIV && cfg.hz.popupLayout === "gallery" && PVI.galleryState() && !PVI.fullZm && !(PVI.DIV.curdeg % 360)) {
-                var dock = PVI.galleryDock(w,winW,winH), margin = 12,
+                var dock = PVI.galleryDock(winW,winW,winH), margin = 12,
                     availableW = Math.max(1,winW-PVI.DBOX.wm-PVI.DBOX.wpb-margin),
                     availableH = Math.max(1,dock.top-PVI.DBOX.hm-PVI.DBOX.hpb-margin-20),
                     scale = Math.min(1,availableW/w,availableH/h,
