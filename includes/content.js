@@ -1418,6 +1418,59 @@ function colorWithAlpha(value, alpha, fallback) {
                 canNext:cycle || index < count,cycle:cycle};
         },
         // Keep a bounded window around the current one-based album position.
+        galleryInteractive: function () {
+            return cfg.hz.popupLayout === "gallery" && PVI.state === 4 && !!PVI.galleryState();
+        },
+        galleryContainsPoint: function (x,y) {
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !PVI.DIV || !PVI.CTL) return false;
+            var media = PVI.DIV.getBoundingClientRect(), controls = PVI.CTL.getBoundingClientRect();
+            var target = PVI.TRG && PVI.TRG.getBoundingClientRect ? PVI.TRG.getBoundingClientRect() : media;
+            // Keep the direct corridor between the original hover target and
+            // the viewer usable, including the small gap at its footer.
+            return x >= Math.min(media.left,controls.left,target.left)-8 &&
+                x <= Math.max(media.right,controls.right,target.right)+8 &&
+                y >= Math.min(media.top,controls.top,target.top)-8 &&
+                y <= Math.max(media.bottom,controls.bottom,target.bottom)+8;
+        },
+        galleryDock: function (width,height) {
+            // Fixed-width scrolling rows keep height deterministic, even for
+            // narrow portrait media. The footer is a sibling of the media,
+            // so zoom/pan/rotation cannot obscure it.
+            var panelWidth = Math.min(Math.max(1,winW-12),Math.max(280,Math.min(900,width)));
+            return {width:panelWidth,height:Math.min(94,Math.max(36,winH-24)),
+                left:Math.max(6,Math.round((winW-panelWidth)/2)),
+                top:Math.max(6,winH-Math.min(94,Math.max(36,winH-24))-6)};
+        },
+        setGalleryDock: function (active) {
+            if (!PVI.CTL) return;
+            var ctl = PVI.CTL, parent = active ? doc.documentElement : PVI.DIV;
+            if (ctl.parentNode !== parent) parent.appendChild(ctl);
+            ctl.style.setProperty("position",active?"fixed":"absolute","important");
+            ctl.style.setProperty("flex-wrap",active?"nowrap":"wrap","important");
+            ctl.style.setProperty("justify-content",active?"flex-start":"flex-end","important");
+            if (active) {
+                var dock = PVI.galleryDock(parseInt(PVI.DIV.style.width,10)||winW,winH);
+                ctl.style.setProperty("left",dock.left+"px","important");
+                ctl.style.setProperty("right","auto","important");
+                ctl.style.setProperty("bottom","6px","important");
+                ctl.style.setProperty("width",dock.width+"px","important");
+                ctl.style.setProperty("height",dock.height+"px","important");
+                ctl.style.setProperty("display","grid","important");
+                ctl.style.setProperty("grid-template-rows","minmax(0,1fr) minmax(0,1fr)","important");
+                ctl.style.setProperty("grid-template-columns","repeat(12,max-content)","important");
+                ctl.style.setProperty("overflow","auto","important");
+                ctl.style.setProperty("background","#172033","important");
+                ctl.style.setProperty("padding","5px","important");
+                ctl.style.setProperty("border-radius","8px","important");
+                ctl.style.setProperty("box-sizing","border-box","important");
+                ctl.style.setProperty("align-items","center","important");
+            } else {
+                ["width","height","grid-template-rows","grid-template-columns","overflow","background","padding","border-radius","box-sizing"].forEach(function (key) {ctl.style.removeProperty(key);});
+                ctl.style.setProperty("left","6px","important");
+                ctl.style.setProperty("right","6px","important");
+                ctl.style.setProperty("bottom","6px","important");
+            }
+        },
         galleryThumbnailWindow: function (state) {
             if (!state) return [];
             var size = Math.min(5,state.count), start = Math.max(1,Math.min(state.index-2,state.count-size+1));
@@ -1609,6 +1662,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 "display:none !important; flex:0 0 auto !important; margin-right:auto !important; padding:5px 8px !important; border-radius:6px !important; background:rgba(15,23,42,.88) !important; color:#fff !important; font:600 12px/1.2 system-ui,sans-serif !important; font-variant-numeric:tabular-nums !important; white-space:nowrap !important; pointer-events:none !important;";
             ctl.insertBefore(galleryCounter,ctl.firstChild);
             PVI.CTL_GALLERY = galleryCounter;
+            galleryCounter.style.setProperty("grid-row","1","important");
 
             var thumbnails = doc.createElement("div");
             thumbnails.className = "imagus-gallery-thumbnails";
@@ -1781,9 +1835,17 @@ function colorWithAlpha(value, alpha, fallback) {
                     visible = visible && PVI.CNT === PVI.IMG;
                 }
 
-                buttons[i].style.display = visible ? "inline-block" : "none";
+                buttons[i].style.setProperty("display",visible ? "inline-block" : "none","important");
+                buttons[i].style.setProperty("background",isAlbum?"#263449":"rgba(255,255,255,.92)","important");
+                buttons[i].style.setProperty("color",isAlbum?"#f8fafc":"#172033","important");
+                buttons[i].style.setProperty("grid-row",isAlbum?"1":"auto","important");
             }
 
+            PVI.setGalleryDock(isAlbum);
+            if (PVI.CTL_THUMBS) {
+                PVI.CTL_THUMBS.style.setProperty("grid-row",isAlbum?"2":"auto","important");
+                PVI.CTL_THUMBS.style.setProperty("grid-column",isAlbum?"1 / -1":"auto","important");
+            }
             if (PVI.CTL_INFO) {
                 PVI.CTL_INFO.style.display = layout === "developer" ? "inline-block" : "none";
                 if (layout === "developer" && PVI.CNT) {
@@ -2401,7 +2463,11 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
-            if (PVI.TRG.IMGS_album) {
+            if (cfg.hz.popupLayout === "gallery" && PVI.galleryState()) {
+                c.firstChild.style.display = "none";
+                clearTimeout(PVI.timers.pile_flash);
+                clearInterval(PVI.timers.pile_flash);
+            } else if (PVI.TRG.IMGS_album) {
                 if (
                     c.firstChild.style.display === "none" &&
                     (h = PVI.stack[PVI.TRG.IMGS_album]) &&
@@ -3848,6 +3914,7 @@ function colorWithAlpha(value, alpha, fallback) {
 
             if (!delayed && typeof msg === "string") {
                 PVI.DIV.style.display = "none";
+                if (PVI.CTL) PVI.CTL.style.setProperty("display","none","important");
                 PVI.HD_cursor(true);
                 PVI.BOX = PVI.LDR;
                 var loaderStateColor =
@@ -4002,6 +4069,22 @@ function colorWithAlpha(value, alpha, fallback) {
                 } else {
                     msg = true;
                 }
+            }
+
+            if (msg === false && PVI.BOX === PVI.DIV && cfg.hz.popupLayout === "gallery" && PVI.galleryState() && !PVI.fullZm && !(PVI.DIV.curdeg % 360)) {
+                var dock = PVI.galleryDock(w,h), margin = 12,
+                    availableW = Math.max(1,winW-PVI.DBOX.wm-PVI.DBOX.wpb-margin),
+                    availableH = Math.max(1,dock.top-PVI.DBOX.hm-PVI.DBOX.hpb-margin-20),
+                    scale = Math.min(1,availableW/w,availableH/h,
+                        cfg.hz.maxw > 0 ? cfg.hz.maxw/w : 1,
+                        cfg.hz.maxh > 0 ? cfg.hz.maxh/h : 1);
+                w = Math.max(1,Math.round(w*scale)); h = Math.max(1,Math.round(h*scale));
+                PVI.DIV.style.width=w+"px"; PVI.DIV.style.height=h+"px";
+                PVI.DIV.style.left=Math.max(0,Math.round((winW-w-PVI.DBOX.wpb-PVI.DBOX.wm)/2))+"px";
+                PVI.DIV.style.top=Math.max(0,Math.round((dock.top-h-PVI.DBOX.hpb-PVI.DBOX.hm)/2))+"px";
+                PVI.setGalleryDock(true);
+                PVI.updateCaption();
+                return;
             }
 
             if (PVI.fullZm) {
@@ -5224,6 +5307,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
             PVI.clearGalleryControls();
             PVI.clearGalleryThumbnails();
+            if (PVI.CTL && PVI.CTL.parentNode !== PVI.DIV) PVI.DIV.appendChild(PVI.CTL);
             PVI.DIV.style.width = PVI.DIV.style.height = "0";
 
             PVI.CNT.removeAttribute("src");
@@ -6152,6 +6236,10 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
+            if (PVI.galleryInteractive() && e.target &&
+                (PVI.DIV.contains(e.target) || PVI.CTL.contains(e.target) ||
+                PVI.galleryContainsPoint(e.clientX,e.clientY))) return;
+
             if (
                 PVI.CTL &&
                 e.target &&
@@ -6493,6 +6581,13 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             if (PVI._pinDragging) {
+                return;
+            }
+
+            if (!PVI.pinned && !PVI.fullZm && e && e.target && PVI.galleryInteractive()) {
+                if (PVI.DIV.contains(e.target) || PVI.CTL.contains(e.target) ||
+                    PVI.galleryContainsPoint(e.clientX,e.clientY)) return;
+                PVI.m_over({relatedTarget:PVI.TRG,clientX:e.clientX,clientY:e.clientY});
                 return;
             }
 
