@@ -170,19 +170,31 @@ with tempfile.TemporaryDirectory() as tmp:
             """)
             ActionChains(driver).move_to_element(driver.find_element(By.ID, protocol)).perform()
             try:
-                WebDriverWait(driver, 22).until(lambda d: d.execute_script("""
+                frame = wait.until(lambda d: d.find_element(By.CSS_SELECTOR, '.imagus-managed-video iframe'))
+                driver.switch_to.frame(frame)
+                try:
+                    wait.until(lambda d: d.execute_script("""
+                        const v=document.querySelector('video');
+                        return !!(v&&v.videoWidth>0&&v.currentTime>0.5);
+                    """))
+                except TimeoutException:
+                    print("Frame startup state:",driver.execute_script("""
+                        const v=document.querySelector('video');
+                        return {video:v&&{src:v.currentSrc,ready:v.readyState,network:v.networkState,
+                            time:v.currentTime,width:v.videoWidth,paused:v.paused,error:v.error&&v.error.message},
+                            logs:typeof videojs!=='undefined'&&videojs.log.history().slice(-15).map(a=>Array.from(a,String))};
+                    """),flush=True)
+                    raise
+                finally:
+                    driver.switch_to.default_content()
+                wait.until(lambda d: d.execute_script("""
                     const shell=document.querySelector('.imagus-managed-video');
-                    const v=shell&&shell.querySelector('video');
-                    return !!(v&&v.videoWidth>0&&v.currentTime>0.5&&shell.checkVisibility());
+                    return !!(shell&&shell.checkVisibility()&&shell.getBoundingClientRect().width>100);
                 """))
             except TimeoutException:
-                print("Hover startup state:",driver.execute_script("""
-                    const shell=document.querySelector('.imagus-managed-video'),v=shell&&shell.querySelector('video');
-                    return {shell:!!shell,visible:shell&&shell.checkVisibility(),
-                        video:v&&{src:v.currentSrc,ready:v.readyState,network:v.networkState,
-                        time:v.currentTime,width:v.videoWidth,paused:v.paused,muted:v.muted,
-                        error:v.error&&v.error.message,buffered:v.buffered.length? v.buffered.end(0):0},
-                        policyViolations:window.hoverPolicyViolations};
+                print("Hover frame state:",driver.execute_script("""
+                    const shell=document.querySelector('.imagus-managed-video');
+                    return {shell:!!shell,visible:shell&&shell.checkVisibility(),policyViolations:window.hoverPolicyViolations};
                 """),flush=True)
                 raise
             ActionChains(driver).move_to_element(driver.find_element(By.ID, "away")).perform()
