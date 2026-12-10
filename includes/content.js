@@ -378,6 +378,7 @@ function colorWithAlpha(value, alpha, fallback) {
         if (!cfg || !e.isTrusted) {
             return;
         }
+        if (PVI.CTL_VIDEO_CHROME && PVI.CTL_VIDEO_CHROME.contains(e.target)) return;
         if (PVI.CTL && PVI.CTL.contains(e.target)) {
             PVI._toolbarPointerDown = true;
             return;
@@ -1814,6 +1815,9 @@ function colorWithAlpha(value, alpha, fallback) {
             var top = Math.max(6, Math.min(winH-42,r.top+8));
             PVI.CTL_ACTION_WRAP.style.setProperty("right",right+"px","important");
             PVI.CTL_ACTION_WRAP.style.setProperty("top",top+"px","important");
+            if (PVI.videoInteractive() && PVI.pinned) {
+                PVI.CTL_ACTION_WRAP.style.setProperty("right",Math.min(winW-42,right+90)+"px","important");
+            }
             if (PVI.CTL_ACTIONS) {
                 var menuWidth=Math.min(260,Math.max(1,winW-12));
                 PVI.CTL_ACTIONS.style.setProperty("right",Math.min(0,winW-right-6-menuWidth)+"px","important");
@@ -2063,6 +2067,28 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
             };
 
+            // Video-only chrome is a sibling of the player, never its overlay surface.
+            var videoChrome=doc.createElement("div");
+            videoChrome.className="imagus-video-chrome";
+            videoChrome.IMGS_=true;
+            videoChrome.style.cssText="display:none;position:absolute !important;top:6px !important;right:6px !important;z-index:2147483647 !important;gap:5px !important;pointer-events:auto !important;cursor:default !important;";
+            function chromeButton(label,title) {
+                var b=doc.createElement("button");b.type="button";b.IMGS_=true;
+                b.textContent=label;b.title=title;b.setAttribute("aria-label",title);
+                PVI.styleMediaButton(b);videoChrome.appendChild(b);return b;
+            }
+            var grip=chromeButton("⠿","Move pinned video");
+            grip.style.setProperty("cursor","move","important");
+            grip.onmousedown=function(e){
+                if(e.button!==0 || !PVI.pinned || !PVI.videoInteractive()) return;
+                e.stopPropagation();PVI.beginPinDrag(e);
+            };
+            var closeVideo=chromeButton("×","Close video preview");
+            closeVideo.onclick=function(e){e.preventDefault();e.stopPropagation();PVI.reset(true);};
+            PVI.DIV.appendChild(videoChrome);
+            PVI.CTL_VIDEO_CHROME=videoChrome;
+            PVI.CTL_VIDEO_GRIP=grip;
+            PVI.CTL_VIDEO_CLOSE=closeVideo;
             PVI.CTL = ctl;
             PVI.CTL_INFO = info;
             PVI.DIV.appendChild(ctl);
@@ -2078,6 +2104,17 @@ function colorWithAlpha(value, alpha, fallback) {
 
             if (!PVI.CTL) return;
             var interactiveVideo = PVI.videoInteractive();
+            if (PVI.CTL_VIDEO_CHROME) {
+                PVI.CTL_VIDEO_CHROME.style.setProperty("display",interactiveVideo && PVI.pinned?"flex":"none","important");
+                if (interactiveVideo) {
+                    PVI.CNT.style.setProperty("pointer-events","auto","important");
+                    PVI.CNT.style.setProperty("cursor","auto","important");
+                    PVI.CNT.style.setProperty("position","relative","important");
+                    PVI.CNT.style.setProperty("z-index","0","important");
+                    PVI.DIV.style.setProperty("pointer-events","auto","important");
+                    PVI.DIV.style.cursor="default";
+                }
+            }
 
             PVI.CTL.style.setProperty(
                 "display",
@@ -2175,6 +2212,9 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             PVI.setGalleryDock(layout !== "minimal" || interactiveVideo);
+            // Raise the dock after the viewer, even when both use max z-index.
+            if (interactiveVideo && PVI.CTL.parentNode===doc.documentElement &&
+                PVI.CTL!==doc.documentElement.lastElementChild) doc.documentElement.appendChild(PVI.CTL);
             PVI.positionCornerActions();
             if (layout === "minimal" && !interactiveVideo) PVI.setActionsExpanded(false);
             if (PVI.CTL_THUMBS) {
@@ -2258,9 +2298,9 @@ function colorWithAlpha(value, alpha, fallback) {
 
                 PVI.DIV.style.position = "fixed";
                 PVI.DIV.style.zIndex = "2147483647";
-                PVI.DIV.style.cursor = PVI.videoInteractive() ? "" : "move";
+                PVI.DIV.style.cursor = PVI.videoInteractive() ? "default" : "move";
                 if (PVI.CNT) {
-                    PVI.CNT.style.cursor = PVI.videoInteractive() ? "" : "move";
+                    PVI.CNT.style.cursor = PVI.videoInteractive() ? "auto" : "move";
                 }
                 PVI.DIV.setAttribute("data-pinned", "true");
                 if (PVI.CNT === PVI.VID) {
@@ -2753,7 +2793,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.DIV.style.right = "auto";
             PVI.DIV.style.bottom = "auto";
             PVI.DIV.style.cursor = "grabbing";
-            if (PVI.CNT) {
+            if (PVI.CNT && !PVI.videoInteractive()) {
                 PVI.CNT.style.cursor = "grabbing";
             }
             PVI.md_x = e.clientX;
@@ -5505,7 +5545,8 @@ function colorWithAlpha(value, alpha, fallback) {
                     PVI.lastTRGStyle.cursor = PVI.TRG.style.cursor;
                 }
 
-                PVI.DIV.style.cursor = PVI.TRG.style.cursor = "crosshair";
+                PVI.TRG.style.cursor = "crosshair";
+                if (!PVI.videoInteractive()) PVI.DIV.style.cursor = "crosshair";
             }
         },
         isEnlargeable: function (img, oImg, isOverflow) {
@@ -5855,6 +5896,8 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI._toolbarActive = false;
             PVI.pinned = false;
             PVI._pinRetainLive = false;
+            if (PVI.CTL_VIDEO_CHROME) PVI.CTL_VIDEO_CHROME.style.setProperty("display","none","important");
+            PVI.DIV.style.removeProperty("pointer-events");
             if (PVI.VID && typeof PVI._pinVideoControls === "boolean") PVI.VID.controls = PVI._pinVideoControls;
             PVI._pinVideoControls = null;
             win.removeEventListener("mousemove", PVI.pinDragMove, true);
