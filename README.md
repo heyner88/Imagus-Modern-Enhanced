@@ -1,3 +1,9 @@
+# Imagus Modern Enhanced 0.12.10 Stable
+
+Firefox MV2 interaction and reliability release. Unified image and video interaction handling, improved pinned video controls and expanded regression coverage. See RELEASE-NOTES.md for qualification and installation. Previous stable source preserved in archive/0.12.9-stable. Release packaging validation pending.
+
+---
+
 # Imagus Modern Enhanced 0.12.9 Stable
 
 Firefox MV2 performance stable release, promoted from RC1 following successful owner-reported daily-use testing. See RELEASE-NOTES.md for changes, installation and manual qualification. Adaptive Hover remains optional and disabled by default. The 0.12.8 stable release is unchanged.

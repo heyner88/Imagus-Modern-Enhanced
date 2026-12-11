@@ -1,3 +1,18 @@
+# Imagus Modern Enhanced 0.12.10 Stable
+
+Interaction and reliability release. See RELEASE-NOTES.md for qualification and known limitations.
+
+## Changes
+- Unified media capabilities, pinning policy, pointer routing, drag lifecycle and keyboard interaction handling.
+- Improved gallery navigation and compact preview actions.
+- Dedicated move and resize controls for independent and live pinned videos.
+- Responsive community Video.js controls and restored configurable pin shortcut.
+- Direct video download, open and copy actions when an eligible source is available.
+- Reduced duplicate media classification and geometry reads within hover events.
+- Extended automated regression coverage for interaction ownership and resource cleanup.
+
+---
+
 # Imagus Modern Enhanced 0.12.9 Stable
 
 Firefox MV2 performance and reliability stable release, promoted from RC1 on December 9, 2026 following successful owner-reported daily-use testing. Stable promotion changes release metadata and documentation only. Existing Gecko ID, permissions and default Adaptive Hover setting (off) are unchanged. The 0.12.8 stable release remains available.

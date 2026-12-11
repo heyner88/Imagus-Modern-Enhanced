@@ -1,3 +1,29 @@
+# Imagus Modern Enhanced 0.12.10 Stable
+
+Firefox MV2 interaction and reliability release prepared from qualified commit 86fd521e4ccbaa4da12616bfe52fc6beb05b53ee. This release preparation changes metadata and documentation only. Gecko ID, permissions, saved preferences and default Adaptive Hover behavior are unchanged.
+
+## Changes
+- Unified media capabilities, pinning policy, pointer routing, drag lifecycle and keyboard interaction handling.
+- Improved gallery navigation and compact preview actions.
+- Dedicated move and resize controls for independent and live pinned videos.
+- Responsive community Video.js controls and restored configurable pin shortcut.
+- Direct video download, open and copy actions when an eligible source is available.
+- Reduced duplicate media classification and geometry reads within hover events.
+- Extended automated regression coverage for interaction ownership and resource cleanup.
+
+## Qualification
+PR #109 and its post-merge Firefox validation passed; the owner reported that the corrected interactions appeared to work. This is an overall report, not a separately recorded pass for every manual checklist item.
+
+[Full performance qualification](https://github.com/heyner88/Imagus-Modern-Enhanced/actions/runs/48708096185) completed all 14 jobs across seven suites. In the controlled resolver comparison, repeated POST median latency was 126 ms versus 1 ms and concurrent identical GET requests fell from 30 to 10. The hover benchmark recorded a 330 ms baseline and 279 ms Adaptive median for sustained local hover. These comparisons use the benchmark's reference or mode, not necessarily 0.12.9, and do not establish universal speedups. Large-page dynamic mutation measurements at 10,000 links were 61 ms reference, 106 ms candidate Off and 63 ms candidate Adaptive; whole-browser RSS was approximately 1449, 1478 and 1516 MiB respectively on separate runners. All jobs passed, but informational metrics are not universal regression gates. Final release packaging CI remains required.
+
+## Known limitations
+Community Video.js deprecated mouse APIs and detached-element warnings remain under investigation. Direct downloads depend on an eligible video file; streaming manifests, blob sources and protected media are not supported by the direct-download action. Real-world CPU and memory improvements are not independently established.
+
+## Install and rollback
+Export preferences and Sieve rules first. Download the successful release Firefox candidate artifact, extract the outer ZIP and load the inner extension ZIP using about:debugging#/runtime/this-firefox > Load Temporary Add-on. Use a separate profile for testing. Unsigned temporary installation disappears on restart; persistent installation requires signing. The existing extension ID means this is an upgrade, not a companion install. The exact original 0.12.9 stable source is preserved in [archive/0.12.9-stable](https://github.com/heyner88/Imagus-Modern-Enhanced/tree/archive/0.12.9-stable), commit a164fe47028775ce4938918f7fa51ff6d0ef94c8.
+
+---
+
 # Imagus Modern Enhanced 0.12.9 Stable
 
 Firefox MV2 performance and reliability stable release, promoted from RC1 on December 9, 2026 following successful owner-reported daily-use testing. Stable promotion changes release metadata and documentation only. Existing Gecko ID, permissions and default Adaptive Hover setting (off) are unchanged. The 0.12.8 stable release remains available.
