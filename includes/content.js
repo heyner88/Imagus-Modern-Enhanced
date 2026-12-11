@@ -1531,30 +1531,37 @@ function colorWithAlpha(value, alpha, fallback) {
         videoInteractive: function () {
             return PVI.mediaCapabilities().interactiveVideo;
         },
-        galleryInteractive: function () {
-            if (PVI.videoInteractive()) return true;
+        galleryInteractive: function (capabilities) {
+            if ((capabilities || PVI.mediaCapabilities()).interactiveVideo) return true;
             return !!(cfg.hz.popupLayout && cfg.hz.popupLayout !== "minimal" && PVI.CTL && (PVI.state === 4 || (PVI.state === 3 && PVI.CTL.parentNode === doc.documentElement && PVI.galleryState())));
         },
-        galleryContainsPoint: function (x,y) {
+        galleryContainsPoint: function (x,y,capabilities) {
             if (!Number.isFinite(x) || !Number.isFinite(y) || !PVI.DIV) return false;
-            var media = PVI.DIV.getBoundingClientRect(), controls = PVI.CTL ? PVI.CTL.getBoundingClientRect() : media;
-            var target = PVI.TRG && PVI.TRG.getBoundingClientRect ? PVI.TRG.getBoundingClientRect() : media;
+            // Read each distinct surface once per event; never cache across events.
+            var regions=[], surfaces=[];
+            function addSurface(surface) {
+                if (!surface || !surface.getBoundingClientRect || surfaces.indexOf(surface)!==-1) return;
+                surfaces.push(surface);
+                regions.push(surface.getBoundingClientRect());
+            }
+            addSurface(PVI.DIV);
+            addSurface(PVI.CTL);
+            addSurface(PVI.TRG);
             // The convex corridor covers direct travel between target, media
             // and controls without retaining unrelated bounding-box corners.
             var points = [];
-            var regions = [target,media,controls];
-            var capabilities=PVI.mediaCapabilities();
+            capabilities=capabilities || PVI.mediaCapabilities();
             if (capabilities.ready && capabilities.kind==="managedVideo") {
                 var shell = capabilities.surface;
-                if (shell.getBoundingClientRect) regions.push(shell.getBoundingClientRect());
+                addSurface(shell);
                 var frame = shell.querySelector && shell.querySelector("iframe");
-                if (frame && frame.getBoundingClientRect) regions.push(frame.getBoundingClientRect());
+                addSurface(frame);
             }
-            if (capabilities.interactiveVideo && PVI.CNT.getBoundingClientRect) regions.push(PVI.CNT.getBoundingClientRect());
-            if (capabilities.legacyPlayer) regions.push(capabilities.legacyPlayer.getBoundingClientRect());
+            if (capabilities.interactiveVideo) addSurface(PVI.CNT);
+            addSurface(capabilities.legacyPlayer);
             var padding = capabilities.hoverPadding;
-            if (PVI.CTL_ACTION_WRAP) regions.push(PVI.CTL_ACTION_WRAP.getBoundingClientRect());
-            if (PVI._actionsExpanded && PVI.CTL_ACTIONS) regions.push(PVI.CTL_ACTIONS.getBoundingClientRect());
+            addSurface(PVI.CTL_ACTION_WRAP);
+            if (PVI._actionsExpanded) addSurface(PVI.CTL_ACTIONS);
             regions.forEach(function (r) {
                 if (r.right <= r.left || r.bottom <= r.top) return;
                 points.push([r.left-padding,r.top-padding],[r.right+padding,r.top-padding],
@@ -2965,9 +2972,10 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI._pinDragging = false;
             PVI._pinDrag = null;
             if (PVI.pinned && PVI.DIV) {
-                PVI.DIV.style.cursor = PVI.videoInteractive() ? "" : "move";
+                var cursor=PVI.videoInteractive() ? "" : "move";
+                PVI.DIV.style.cursor = cursor;
                 if (PVI.CNT) {
-                    PVI.CNT.style.cursor = PVI.videoInteractive() ? "" : "move";
+                    PVI.CNT.style.cursor = cursor;
                 }
             }
         },
@@ -6981,7 +6989,8 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             // Crossing into the extension-owned player is not leaving the preview.
-            if (PVI.videoInteractive() && PVI.galleryContainsPoint(e.clientX,e.clientY)) return;
+            var capabilities=PVI.mediaCapabilities();
+            if (capabilities.interactiveVideo && PVI.galleryContainsPoint(e.clientX,e.clientY,capabilities)) return;
 
             // Zooming from frame in Firefox constantly flashes the image without this
             // onmouseleave is fired in Chrome when the contextmenu is being shown
@@ -7010,9 +7019,12 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
-            if (PVI.galleryInteractive() && e.target &&
-                (PVI.DIV.contains(e.target) || (PVI.CTL && PVI.CTL.contains(e.target)) ||
-                PVI.galleryContainsPoint(e.clientX,e.clientY))) return;
+            if (e.target) {
+                var capabilities=PVI.mediaCapabilities();
+                if (PVI.galleryInteractive(capabilities) &&
+                    (PVI.DIV.contains(e.target) || (PVI.CTL && PVI.CTL.contains(e.target)) ||
+                    PVI.galleryContainsPoint(e.clientX,e.clientY,capabilities))) return;
+            }
 
             if (
                 PVI.CTL &&
@@ -7359,11 +7371,14 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             if (e && e.target && PVI.CTL && PVI.CTL.contains(e.target)) return;
-            if (!PVI.pinned && !PVI.fullZm && e && e.target && PVI.galleryInteractive()) {
-                if (PVI.DIV.contains(e.target) || (PVI.CTL && PVI.CTL.contains(e.target)) ||
-                    PVI.galleryContainsPoint(e.clientX,e.clientY)) return;
-                PVI.m_over({relatedTarget:PVI.TRG,clientX:e.clientX,clientY:e.clientY});
-                return;
+            if (!PVI.pinned && !PVI.fullZm && e && e.target) {
+                var capabilities=PVI.mediaCapabilities();
+                if (PVI.galleryInteractive(capabilities)) {
+                    if (PVI.DIV.contains(e.target) ||
+                        PVI.galleryContainsPoint(e.clientX,e.clientY,capabilities)) return;
+                    PVI.m_over({relatedTarget:PVI.TRG,clientX:e.clientX,clientY:e.clientY});
+                    return;
+                }
             }
 
             if (
