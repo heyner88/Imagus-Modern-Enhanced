@@ -409,3 +409,39 @@ for(const shift of [false,true]){
 }
 assert.equal(PVI.pinKeyboardDelta("Enter",false),null);
 console.log("PASS: keyboard focus ownership, menu priority and shared movement increments");
+
+ // Integration: an event-local descriptor avoids repeated player lookup, but
+ // the next event must observe overlays appearing or disappearing.
+PVI.state=4;PVI.pinned=false;PVI._managedVideo=null;PVI._actionsExpanded=false;
+cfg.hz.popupLayout="minimal";
+let reads=0,lookups=0,overlay=null;
+const surface={getBoundingClientRect(){reads++;return rect(180,80,480,280);},querySelector(){lookups++;return overlay;}};
+PVI.DIV=surface;PVI.TRG=surface;PVI.CTL=surface;
+PVI.CTL_ACTION_WRAP=surface;PVI.CTL_ACTIONS=surface;
+PVI.CNT=PVI.IMG=surface;
+let cap=PVI.mediaCapabilities();
+assert.equal(cap.kind,"image");
+assert.equal(PVI.galleryInteractive(cap),false);
+assert.equal(PVI.galleryContainsPoint(200,100,cap),true);
+assert.equal(reads,1);assert.equal(lookups,1);
+legacy.parentNode=surface;overlay=legacy;
+cap=PVI.mediaCapabilities();
+assert.equal(cap.kind,"legacyVideo");
+assert.equal(PVI.galleryInteractive(cap),true);
+assert.equal(PVI.galleryContainsPoint(200,100,cap),true);
+assert.equal(lookups,2);
+overlay=null;
+assert.equal(PVI.mediaCapabilities().kind,"image");
+assert.equal(lookups,3);
+let shellReads=0,frameReads=0;
+const frame={getBoundingClientRect(){frameReads++;return rect(180,80,520,300);}};
+const shell={getBoundingClientRect(){shellReads++;return rect(180,80,480,280);},querySelector(){return frame;}};
+PVI.CNT=shell;PVI._managedVideo={element:shell};
+cap=PVI.mediaCapabilities();
+assert.equal(PVI.galleryInteractive(cap),true);
+assert.equal(PVI.galleryContainsPoint(510,290,cap),true);
+assert.equal(shellReads,1);assert.equal(frameReads,1);
+assert.equal(PVI.galleryContainsPoint(900,900,cap),false);
+assert.equal(shellReads,2);assert.equal(frameReads,2);
+PVI._managedVideo=null;
+console.log("PASS: event-local capability reuse, fresh overlay detection and distinct geometry reads");
