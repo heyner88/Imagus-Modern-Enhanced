@@ -611,6 +611,7 @@ function colorWithAlpha(value, alpha, fallback) {
         sievePending: false,
         sieveRequestPending: false,
         _pinDragging: false,
+        _endLivePinGesture: null,
         _pinDrag: null,
         pins: [],
         pinZ: 2147483000,
@@ -1473,6 +1474,22 @@ function colorWithAlpha(value, alpha, fallback) {
             if (button===0 && PVI.pinned && media.ready && media.kind==="image" &&
                 PVI.DIV && PVI.DIV.contains(target)) return "dragImage";
             return "default";
+        },
+        // Shared capture lifecycle: every session owns exactly its own listeners.
+        bindPinGesture: function (move,finish) {
+            var active=true;
+            var end=function () {
+                if (!active) return;
+                active=false;
+                win.removeEventListener("mousemove",move,true);
+                win.removeEventListener("mouseup",end,true);
+                win.removeEventListener("blur",end,true);
+                finish();
+            };
+            win.addEventListener("mousemove",move,true);
+            win.addEventListener("mouseup",end,true);
+            win.addEventListener("blur",end,true);
+            return end;
         },
         // One geometry calculation for live and independent pinned cards.
         pinDragPosition: function (drag,x,y,width,height,viewportWidth,viewportHeight) {
@@ -2362,8 +2379,6 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
             } else {
                 PVI.pinDragEnd();
-                win.removeEventListener("mousemove", PVI.pinDragMove, true);
-                win.removeEventListener("mouseup", PVI.pinDragEnd, true);
                 PVI._pinDragging = false;
                 PVI._pinDrag = null;
                 PVI.DIV.removeAttribute("data-pinned");
@@ -2676,16 +2691,9 @@ function colorWithAlpha(value, alpha, fallback) {
                     PVI.resizePinnedCard(card,width,width/ratio);
                     ev.preventDefault();ev.stopImmediatePropagation();
                 };
-                var end=function(){
-                    win.removeEventListener("mousemove",move,true);
-                    win.removeEventListener("mouseup",end,true);
-                    win.removeEventListener("blur",end,true);
+                card._endPinResize=PVI.bindPinGesture(move,function(){
                     card._endPinResize=null;
-                };
-                card._endPinResize=end;
-                win.addEventListener("mousemove",move,true);
-                win.addEventListener("mouseup",end,true);
-                win.addEventListener("blur",end,true);
+                });
             };
             resize.onkeydown=function(e){
                 if(!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
@@ -2841,19 +2849,11 @@ function colorWithAlpha(value, alpha, fallback) {
                     ev.stopImmediatePropagation();
                     ev.preventDefault();
                 };
-                var end = function () {
-                    win.removeEventListener("mousemove", move, true);
-                    win.removeEventListener("mouseup", end, true);
-                    win.removeEventListener("blur", end, true);
+                card._endPinDrag = PVI.bindPinGesture(move,function () {
                     card.style.cursor = "move";
                     drag = null;
                     card._endPinDrag = null;
-                };
-
-                card._endPinDrag = end;
-                win.addEventListener("mousemove", move, true);
-                win.addEventListener("mouseup", end, true);
-                win.addEventListener("blur", end, true);
+                });
                 e.stopImmediatePropagation();
                 e.preventDefault();
             };
@@ -2881,6 +2881,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 return;
             }
 
+            PVI.pinDragEnd();
             rect = PVI.DIV.getBoundingClientRect();
             PVI._pinDragging = true;
             PVI._pinDrag = {
@@ -2899,9 +2900,10 @@ function colorWithAlpha(value, alpha, fallback) {
             }
             PVI.md_x = e.clientX;
             PVI.md_y = e.clientY;
-            win.addEventListener("mousemove", PVI.pinDragMove, true);
-            win.addEventListener("mouseup", PVI.pinDragEnd, true);
-            win.addEventListener("blur", PVI.pinDragEnd, true);
+            PVI._endLivePinGesture=PVI.bindPinGesture(PVI.pinDragMove,function(){
+                PVI._endLivePinGesture=null;
+                PVI.pinDragEnd();
+            });
             e.preventDefault();
         },
         pinDragMove: function (e) {
@@ -2920,15 +2922,16 @@ function colorWithAlpha(value, alpha, fallback) {
             e.preventDefault();
         },
         pinDragEnd: function () {
+            if (PVI._endLivePinGesture) {
+                PVI._endLivePinGesture();
+                return;
+            }
             if (!PVI._pinDragging) {
                 return;
             }
 
             PVI._pinDragging = false;
             PVI._pinDrag = null;
-            win.removeEventListener("mousemove", PVI.pinDragMove, true);
-            win.removeEventListener("mouseup", PVI.pinDragEnd, true);
-            win.removeEventListener("blur", PVI.pinDragEnd, true);
             if (PVI.pinned && PVI.DIV) {
                 PVI.DIV.style.cursor = PVI.videoInteractive() ? "" : "move";
                 if (PVI.CNT) {
@@ -5982,9 +5985,6 @@ function colorWithAlpha(value, alpha, fallback) {
         // End a viewer interaction session without touching independent cards.
         releaseViewerInteraction: function () {
             PVI.pinDragEnd();
-            win.removeEventListener("mousemove", PVI.pinDragMove, true);
-            win.removeEventListener("mouseup", PVI.pinDragEnd, true);
-            win.removeEventListener("blur", PVI.pinDragEnd, true);
             PVI._pinDragging = false;
             PVI._pinDrag = null;
             PVI._toolbarPointerDown = false;

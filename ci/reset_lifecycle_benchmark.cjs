@@ -17,21 +17,26 @@ assert(actionsStart>=0&&actionsEnd>actionsStart);
 const managedStart=src.indexOf('        releaseManagedVideo: function (');
 const managedEnd=src.indexOf('        startManagedVideo: function (',managedStart);
 assert(managedStart>=0&&managedEnd>managedStart);
+const gestureStart=src.indexOf('        bindPinGesture: function (');
+const gestureEnd=src.indexOf('        // One geometry calculation',gestureStart);
+const dragEndStart=src.indexOf('        pinDragEnd: function ()');
+const dragEndEnd=src.indexOf('        downloadCurrent: function ()',dragEndStart);
+assert(gestureStart>=0&&gestureEnd>gestureStart&&dragEndStart>=0&&dragEndEnd>dragEndStart);
 const active=new Map(), listeners=new Map();
 let serial=0,loads=0;
 const noop=()=>{};
 const el=()=>({style:{setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}},removeAttribute(k){delete this[k]},src:'fixture'});
 const PVI={DIV:el(),LDR:el(),VID:el(),IMG:el(),CTL:el(),CTL_VIDEO_CHROME:el(),CTL_GALLERY:el(),CTL_ACTIONS:el(),CTL_ACTION_TOGGLE:Object.assign(el(),{setAttribute(k,v){this[k]=v;}}),CTL_THUMBS:Object.assign(el(),{replaceChildren(){this.children=[];},children:[]}),anim:{},state:4,
- pinDragEnd:noop,HD_cursor:noop,scroller:noop,wheeler:()=>{},_throttled_m_move:()=>{},
+ videoInteractive:()=>false,HD_cursor:noop,scroller:noop,wheeler:()=>{},_throttled_m_move:()=>{},
  pinDragMove:()=>{},timers:{}};
 PVI.VID.load=()=>loads++;
 PVI.DIV.appendChild=node=>{node.parentNode=PVI.DIV;};
-const win={removeEventListener(type,fn){const fns=listeners.get(type);if(fns){fns.delete(fn);if(!fns.size) listeners.delete(type);}}};
+const win={addEventListener:listen,removeEventListener(type,fn){const fns=listeners.get(type);if(fns){fns.delete(fn);if(!fns.size) listeners.delete(type);}}};
 function listen(type,fn){if(!listeners.has(type)) listeners.set(type,new Set());listeners.get(type).add(fn);}
 PVI._throttled_m_move.cancel=noop;
 const cfg={hz:{LDRanimate:false}};
 const clear=id=>active.delete(id);
-vm.runInNewContext('Object.assign(PVI,{'+src.slice(galleryStart,galleryEnd)+src.slice(actionsStart,actionsEnd)+src.slice(managedStart,managedEnd)+src.slice(interactionStart,end)+'});',
+vm.runInNewContext('Object.assign(PVI,{'+src.slice(gestureStart,gestureEnd)+src.slice(dragEndStart,dragEndEnd)+src.slice(galleryStart,galleryEnd)+src.slice(actionsStart,actionsEnd)+src.slice(managedStart,managedEnd)+src.slice(interactionStart,end)+'});',
  {PVI,win,cfg,platform:{wheel:'wheel',transform:'transform'},clearTimeout:clear,clearInterval:clear});
 function timer(name){const id=++serial;active.set(id,name);PVI.timers[name]=id;return id}
 let preserved=0,managedDisposals=0,managedCases=0,observerDisconnections=0,observerCases=0;
@@ -43,7 +48,11 @@ for(let i=0;i<2000;i++){
  PVI.CTL_GALLERY.textContent='2 / 5';PVI.CTL_GALLERY['aria-label']='Gallery item 2 of 5';
  PVI.pinned=true;PVI._pinDragging=true;PVI._pinDrag={};
  PVI.CTL_VIDEO_CHROME.style.setProperty('display','flex');PVI.DIV.style.setProperty('pointer-events','auto');
- listen('mousemove',PVI.pinDragMove);listen('mouseup',PVI.pinDragEnd);listen('blur',PVI.pinDragEnd);listen('mousemove',PVI._throttled_m_move);listen('wheel',PVI.wheeler);
+ PVI._endLivePinGesture=PVI.bindPinGesture(PVI.pinDragMove,()=>{
+   PVI._endLivePinGesture=null;
+   PVI.pinDragEnd();
+ });
+ assert.equal(listeners.size,3);listen('mousemove',PVI._throttled_m_move);listen('wheel',PVI.wheeler);
  if(i%3===0){PVI._legacyVideoObserver={disconnect(){observerDisconnections++;}};observerCases++;}
  PVI.VID.controls=true;PVI._pinVideoControls=false;
  PVI.DIV['data-pinned']='true';PVI._pinRetainLive=true;
@@ -54,7 +63,7 @@ for(let i=0;i<2000;i++){
  PVI.reset(false,keep);
  assert.equal(PVI._managedVideo||null,null);assert.equal(managedDisposals,managedCases);
  assert.equal(PVI.state,1);assert.equal(PVI.node,null);assert.equal(PVI._pinDrag,null);
- assert.equal(PVI.pinned,false);assert.equal(PVI._pinDragging,false);
+ assert.equal(PVI.pinned,false);assert.equal(PVI._pinDragging,false);assert.equal(PVI._endLivePinGesture,null);
  assert.equal(PVI._legacyVideoObserver||null,null);assert.equal(observerDisconnections,observerCases);
  assert.equal(PVI.VID.controls,false);assert.equal(PVI._pinVideoControls,null);
  assert.equal(PVI.DIV['data-pinned'],undefined);assert.equal(PVI._pinRetainLive,false);

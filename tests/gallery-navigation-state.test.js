@@ -345,3 +345,29 @@ assert.deepEqual(json(PVI.pinDragPosition(drag,-1000,-1000,200,100,800,600)),{le
 assert.deepEqual(json(PVI.pinDragPosition(drag,1000,1000,200,100,800,600)),{left:600,top:500});
 assert.deepEqual(json(PVI.pinDragPosition(drag,40,60,900,700,800,600)),{left:0,top:0});
 console.log("PASS: shared pointer routing and clamped drag geometry");
+
+ // Capture lifecycle: release, blur and explicit cancellation are idempotent.
+const listeners=new Map();
+ctx.win={
+    addEventListener(type,fn,capture){assert.equal(capture,true);if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn);},
+    removeEventListener(type,fn,capture){assert.equal(capture,true);listeners.get(type)?.delete(fn);}
+};
+const fire=type=>{for(const fn of [...(listeners.get(type)||[])])fn({type});};
+const count=()=>[...listeners.values()].reduce((n,set)=>n+set.size,0);
+for(const reason of ["mouseup","blur","cancel"]){
+    let moved=0,finished=0;
+    const end=PVI.bindPinGesture(()=>moved++,()=>finished++);
+    assert.equal(count(),3);
+    fire("mousemove");assert.equal(moved,1);
+    if(reason==="cancel")end();else fire(reason);
+    assert.equal(count(),0);
+    assert.equal(finished,1);
+    end();fire("mousemove");fire("mouseup");
+    assert.equal(finished,1);assert.equal(moved,1);
+}
+let first=0,second=0;
+const endFirst=PVI.bindPinGesture(()=>{},()=>first++);
+const endSecond=PVI.bindPinGesture(()=>{},()=>second++);
+endFirst();assert.equal(count(),3);assert.equal(second,0);
+endSecond();assert.equal(count(),0);assert.equal(first,1);assert.equal(second,1);
+console.log("PASS: shared pinned gesture capture, cancellation and listener isolation");
