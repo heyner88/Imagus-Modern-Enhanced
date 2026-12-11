@@ -105,7 +105,7 @@ assert.equal(PVI.CTL_ACTIONS.style.values.display,"none");
 assert.equal(PVI.CTL_ACTION_TOGGLE.attributes["aria-expanded"],"false");
 console.log("PASS: compact standalone media dock and action menu visibility");
 
-const pinStart=source.indexOf("        canSnapshotImage: function ()"),pinEnd=source.indexOf("        createPinnedCard: function ()",pinStart);
+const pinStart=source.indexOf("        mediaPinPolicy: function ("),pinEnd=source.indexOf("        createPinnedCard: function ()",pinStart);
 vm.runInContext("Object.assign(PVI,({"+source.slice(pinStart,pinEnd)+"}));",ctx);
 PVI.CNT=PVI.IMG={localName:"img",complete:true,naturalWidth:320,src:"https://example.com/image.jpg"};
 assert.equal(PVI.canSnapshotImage(),true);
@@ -268,3 +268,43 @@ PVI.CNT=null;
 assert.equal(PVI.mediaCapabilities().kind,"unknown");
 assert.equal(PVI.mediaCapabilities().interactiveVideo,false);
 console.log("PASS: shared capabilities across media kinds, layouts, readiness and late overlay transitions");
+
+ // Pin policy must never turn a live overlay into a placeholder snapshot.
+PVI.state=4; PVI._managedVideo=null;
+PVI.DIV.querySelector=()=>null;
+PVI.VID={localName:"video",style:{display:"none"}};
+PVI.CNT=PVI.IMG={localName:"img",complete:true,naturalWidth:320,src:"https://example.com/image.jpg"};
+assert.equal(PVI.mediaPinPolicy().mode,"snapshot");
+for(const src of ["data:image/png;base64,abc","blob:https://example.com/id","https://example.com/stream.m3u8"]){
+    PVI.IMG.src=src;
+    assert.equal(PVI.mediaPinPolicy().mode,"live");
+}
+PVI.IMG.src="https://example.com/image.jpg";
+legacy.parentNode=PVI.DIV; PVI.DIV.querySelector=()=>legacy;
+assert.equal(PVI.mediaPinPolicy().kind,"legacyVideo");
+assert.equal(PVI.mediaPinPolicy().mode,"live");
+PVI.DIV.querySelector=()=>null;
+assert.equal(PVI.mediaPinPolicy().mode,"snapshot");
+PVI.VID=PVI.CNT={localName:"video",readyState:2,videoWidth:320,duration:10,
+    parentNode:PVI.DIV,src:"https://example.com/video.mp4"};
+assert.equal(PVI.mediaPinPolicy().mode,"detach");
+for(const src of ["blob:https://example.com/video","https://example.com/stream.mpd","https://user:pass@example.com/video.mp4"]){
+    PVI.VID.src=src;
+    assert.equal(PVI.mediaPinPolicy().mode,"live");
+}
+PVI.VID.src="https://example.com/video.mp4";
+PVI.VID.duration=Infinity;
+assert.equal(PVI.mediaPinPolicy().mode,"live");
+PVI.VID.duration=10; PVI.VID.srcObject={};
+assert.equal(PVI.mediaPinPolicy().mode,"live");
+PVI.VID.srcObject=null;
+assert.equal(PVI.mediaPinPolicy().mode,"detach");
+PVI.state=3;
+assert.equal(PVI.mediaPinPolicy().mode,"unavailable");
+PVI.state=4;
+PVI.CNT={}; PVI._managedVideo={element:PVI.CNT};
+assert.equal(PVI.mediaPinPolicy().mode,"live");
+PVI._managedVideo=null;
+assert.equal(PVI.mediaPinPolicy().kind,"unknown");
+assert.equal(PVI.mediaPinPolicy().mode,"live");
+console.log("PASS: pin policy preserves source eligibility and live overlay identity");
