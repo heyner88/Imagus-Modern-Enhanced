@@ -482,3 +482,26 @@ console.log("PASS: event-local capability reuse, fresh overlay detection and dis
     }
 }
 console.log("PASS: pinned grip pointer capture, pointer isolation and cancellation");
+
+ // Direct video download eligibility is independent of the active hover viewer.
+{
+    const a=source.indexOf("        pinnedDownloadSource: function (");
+    const b=source.indexOf("        downloadPinnedCard: function (",a);
+    assert(a>=0&&b>a);
+    vm.runInContext("Object.assign(PVI,({"+source.slice(a,b)+"}));",ctx);
+    const video={localName:"video",duration:30,src:"https://example.com/clip.mp4"};
+    assert.equal(PVI.pinnedDownloadSource(video),video.src);
+    video.currentSrc="https://cdn.example.com/clip.webm?token=fixture";
+    assert.equal(PVI.pinnedDownloadSource(video),video.currentSrc);
+    video.currentSrc="";
+    for(const src of ["blob:https://example.com/live","https://example.com/live.m3u8?x=1","https://example.com/live.mpd","https://user:pass@example.com/clip.mp4"]){
+        video.src=src;assert.equal(PVI.pinnedDownloadSource(video),null);
+    }
+    video.src="https://example.com/clip.mp4";
+    video.duration=Infinity;assert.equal(PVI.pinnedDownloadSource(video),null);
+    video.duration=30;video.mediaKeys={};assert.equal(PVI.pinnedDownloadSource(video),null);
+    video.mediaKeys=null;video.srcObject={};assert.equal(PVI.pinnedDownloadSource(video),null);
+    assert.equal(PVI.pinnedDownloadSource({localName:"img",src:"https://example.com/image.jpg"}),"https://example.com/image.jpg");
+    assert.equal(PVI.pinnedDownloadSource(null),null);
+}
+console.log("PASS: direct pinned video download eligibility and stream exclusions");
