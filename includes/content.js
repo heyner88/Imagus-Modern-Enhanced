@@ -384,26 +384,9 @@ function colorWithAlpha(value, alpha, fallback) {
             return;
         }
         if (PVI._actionsExpanded) PVI.setActionsExpanded(false);
-        if (PVI._managedVideo && PVI._managedVideo.element.contains(e.target)) return;
-        var legacyPlayer=PVI.legacyVideoPlayer();
-        if (legacyPlayer && legacyPlayer.contains(e.target)) return;
-        if (PVI.state === 4 && PVI.CNT === PVI.VID && e.target === PVI.VID) return;
-        if (
-            e.target &&
-            e.target.closest &&
-            e.target.closest(".imagus-pinned-card")
-        ) {
-            return;
-        }
-
-        if (
-            e.button === 0 &&
-            PVI.pinned &&
-            PVI.CNT === PVI.IMG && !PVI.videoInteractive() &&
-            PVI.state === 4 &&
-            PVI.DIV &&
-            PVI.DIV.contains(e.target)
-        ) {
+        var route=PVI.mediaPointerRoute(e.target,e.button);
+        if (route==="player" || route==="independentCard") return;
+        if (route==="dragImage") {
             PVI.beginPinDrag(e);
             return;
         }
@@ -1476,6 +1459,27 @@ function colorWithAlpha(value, alpha, fallback) {
                 overlayVideo:kind==="managedVideo" || kind==="legacyVideo",
                 nativeVideo:kind==="nativeVideo",
                 hoverPadding:ready&&video?24:8};
+        },
+        // Keep player controls out of generic image gestures. Preserve the
+        // readiness-independent protection for asynchronously attached overlays.
+        mediaPointerRoute: function (target,button) {
+            var media=PVI.mediaCapabilities();
+            if (!target) return "default";
+            var managed=PVI._managedVideo && PVI._managedVideo.element;
+            if ((managed && managed.contains(target)) ||
+                (media.legacyPlayer && media.legacyPlayer.contains(target)) ||
+                (media.ready && media.nativeVideo && target===media.surface)) return "player";
+            if (target.closest && target.closest(".imagus-pinned-card")) return "independentCard";
+            if (button===0 && PVI.pinned && media.ready && media.kind==="image" &&
+                PVI.DIV && PVI.DIV.contains(target)) return "dragImage";
+            return "default";
+        },
+        // One geometry calculation for live and independent pinned cards.
+        pinDragPosition: function (drag,x,y,width,height,viewportWidth,viewportHeight) {
+            return {
+                left:Math.max(0,Math.min(Math.max(0,viewportWidth-width),drag.left+x-drag.startX)),
+                top:Math.max(0,Math.min(Math.max(0,viewportHeight-height),drag.top+y-drag.startY))
+            };
         },
         videoInteractive: function () {
             return PVI.mediaCapabilities().interactiveVideo;
@@ -2784,18 +2788,9 @@ function colorWithAlpha(value, alpha, fallback) {
 
                 var move = function (ev) {
                     viewportDimensions();
-                    var maxLeft = Math.max(0, winW - card.offsetWidth);
-                    var maxTop = Math.max(0, winH - card.offsetHeight);
-                    var left = Math.max(
-                        0,
-                        Math.min(maxLeft, drag.left + ev.clientX - drag.startX)
-                    );
-                    var top = Math.max(
-                        0,
-                        Math.min(maxTop, drag.top + ev.clientY - drag.startY)
-                    );
-                    card.style.setProperty("left", left + "px", "important");
-                    card.style.setProperty("top", top + "px", "important");
+                    var position=PVI.pinDragPosition(drag,ev.clientX,ev.clientY,card.offsetWidth,card.offsetHeight,winW,winH);
+                    card.style.setProperty("left", position.left + "px", "important");
+                    card.style.setProperty("top", position.top + "px", "important");
                     ev.stopImmediatePropagation();
                     ev.preventDefault();
                 };
@@ -2862,7 +2857,7 @@ function colorWithAlpha(value, alpha, fallback) {
             e.preventDefault();
         },
         pinDragMove: function (e) {
-            var drag, left, top, maxLeft, maxTop;
+            var drag, position;
 
             if (!PVI._pinDragging || !PVI._pinDrag || !PVI.DIV) {
                 return;
@@ -2870,18 +2865,9 @@ function colorWithAlpha(value, alpha, fallback) {
 
             drag = PVI._pinDrag;
             viewportDimensions();
-            maxLeft = Math.max(0, winW - PVI.DIV.offsetWidth);
-            maxTop = Math.max(0, winH - PVI.DIV.offsetHeight);
-            left = Math.max(
-                0,
-                Math.min(maxLeft, drag.left + e.clientX - drag.startX)
-            );
-            top = Math.max(
-                0,
-                Math.min(maxTop, drag.top + e.clientY - drag.startY)
-            );
-            PVI.DIV.style.left = left + "px";
-            PVI.DIV.style.top = top + "px";
+            position=PVI.pinDragPosition(drag,e.clientX,e.clientY,PVI.DIV.offsetWidth,PVI.DIV.offsetHeight,winW,winH);
+            PVI.DIV.style.left = position.left + "px";
+            PVI.DIV.style.top = position.top + "px";
             PVI.positionCornerActions();
             e.preventDefault();
         },
