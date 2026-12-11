@@ -371,3 +371,41 @@ const endSecond=PVI.bindPinGesture(()=>{},()=>second++);
 endFirst();assert.equal(count(),3);assert.equal(second,0);
 endSecond();assert.equal(count(),0);assert.equal(first,1);assert.equal(second,1);
 console.log("PASS: shared pinned gesture capture, cancellation and listener isolation");
+
+ // Focused keyboard ownership and consistent detached-card movement.
+const input={nodeName:"INPUT"},textarea={nodeName:"TEXTAREA"},editable={isContentEditable:true},select={nodeName:"SELECT"};
+const keyRoute=(target,key)=>PVI.mediaKeyboardRoute({target,key});
+cfg.hz.scOffInInput=true;
+PVI._actionsExpanded=false;PVI._managedVideo=null;PVI.DIV.querySelector=()=>null;
+PVI.CNT=PVI.IMG={};PVI.CTL=null;PVI.CTL_VIDEO_CHROME=null;
+for(const target of [input,textarea,editable,select])assert.equal(keyRoute(target,"ArrowLeft"),"local");
+cfg.hz.scOffInInput=false;assert.equal(keyRoute(input,"ArrowLeft"),"global");
+cfg.hz.scOffInInput=true;
+const focusedCard={closest:s=>s===".imagus-pinned-card"?{}:null};
+PVI._actionsExpanded=true;
+assert.equal(keyRoute(focusedCard,"Escape"),"local");
+assert.equal(keyRoute(input,"Escape"),"local");
+assert.equal(keyRoute({},"Escape"),"closeActions");
+PVI._actionsExpanded=false;
+const control={};PVI.CTL={contains:t=>t===control};
+for(const key of ["Enter"," ","Tab"])assert.equal(keyRoute(control,key),"local");
+assert.equal(keyRoute(control,"ArrowLeft"),"global");
+PVI.CTL=null;PVI.CTL_VIDEO_CHROME={contains:t=>t===control};
+assert.equal(keyRoute(control,"Enter"),"local");
+PVI.CTL_VIDEO_CHROME=null;
+PVI.CNT=PVI.VID={};assert.equal(keyRoute(PVI.VID," "),"local");
+assert.equal(keyRoute({}," "),"global");
+PVI.CNT=PVI.IMG={};legacy.parentNode=PVI.DIV;legacy.contains=t=>t===control;
+PVI.DIV.querySelector=()=>legacy;
+assert.equal(keyRoute(control,"ArrowRight"),"local");
+PVI.DIV.querySelector=()=>null;
+PVI.CNT={contains:t=>t===control};PVI._managedVideo={element:PVI.CNT};
+assert.equal(keyRoute(control,"ArrowRight"),"local");
+PVI._managedVideo=null;
+for(const shift of [false,true]){
+    const n=shift?40:10;
+    for(const [key,x,y,size] of [["ArrowLeft",-n,0,-n],["ArrowRight",n,0,n],["ArrowUp",0,-n,-n],["ArrowDown",0,n,n]])
+        assert.deepEqual(json(PVI.pinKeyboardDelta(key,shift)),{x,y,size});
+}
+assert.equal(PVI.pinKeyboardDelta("Enter",false),null);
+console.log("PASS: keyboard focus ownership, menu priority and shared movement increments");
