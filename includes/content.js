@@ -1521,6 +1521,35 @@ function colorWithAlpha(value, alpha, fallback) {
             win.addEventListener("blur",end,true);
             return end;
         },
+        // Pointer capture keeps a grip active over native video controls.
+        bindCapturedPinGesture: function (grip,event,move,finish) {
+            var id=event.pointerId, active=true;
+            function onMove(e) {
+                if (e.pointerId!==id) return;
+                if (e.buttons===0) {end();return;}
+                move(e);
+            }
+            function onEnd(e) {if (e.pointerId===id) end();}
+            function end() {
+                if (!active) return;
+                active=false;
+                grip.removeEventListener("pointermove",onMove);
+                grip.removeEventListener("pointerup",onEnd);
+                grip.removeEventListener("pointercancel",onEnd);
+                grip.removeEventListener("lostpointercapture",onEnd);
+                win.removeEventListener("blur",end,true);
+                if (grip.hasPointerCapture(id)) grip.releasePointerCapture(id);
+                finish();
+            }
+            try {grip.setPointerCapture(id);}
+            catch (_) {return PVI.bindPinGesture(move,finish);}
+            grip.addEventListener("pointermove",onMove);
+            grip.addEventListener("pointerup",onEnd);
+            grip.addEventListener("pointercancel",onEnd);
+            grip.addEventListener("lostpointercapture",onEnd);
+            win.addEventListener("blur",end,true);
+            return end;
+        },
         // One geometry calculation for live and independent pinned cards.
         pinDragPosition: function (drag,x,y,width,height,viewportWidth,viewportHeight) {
             return {
@@ -2668,7 +2697,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
         },
         createPinnedCard: function () {
-            var src, rect, card, image, close, toolbar, drag, launcher, resize;
+            var src, rect, card, image, close, toolbar, drag, launcher, resize, grip;
 
             var policy=PVI.mediaPinPolicy(), isVideo=policy.mode==="detach";
             if (!isVideo && policy.mode!=="snapshot") {
@@ -2686,7 +2715,7 @@ function colorWithAlpha(value, alpha, fallback) {
             card.setAttribute("role", "group");
             var mediaLabel=isVideo?"video":"image";
             card.setAttribute("data-pin-media",mediaLabel);
-            card.setAttribute("aria-label", "Pinned "+mediaLabel+". "+(isVideo?"Alt-drag or arrow keys move; ":"Arrow keys move; ")+"Escape closes.");
+            card.setAttribute("aria-label", "Pinned "+mediaLabel+". "+(isVideo?"Drag the move handle or use arrow keys; ":"Arrow keys move; ")+"Escape closes.");
             card.IMGS_ = card.IMGS_c = true;
             card.style.cssText =
                 "position:fixed !important; left:" +
@@ -2702,6 +2731,18 @@ function colorWithAlpha(value, alpha, fallback) {
                 " !important; overflow:hidden !important; box-sizing:border-box !important; background:#111827 !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:8px !important; box-shadow:0 12px 36px rgba(15,23,42,.28) !important; cursor:move !important; pointer-events:auto !important;";
 
             card.style.setProperty("isolation","isolate","important");
+            // Keep a dedicated move grip above the detached native player.
+            if (isVideo) {
+                grip=doc.createElement("button");
+                grip.type="button";
+                grip.className="imagus-pinned-move";
+                grip.IMGS_=true;
+                grip.title="Move pinned video";
+                grip.setAttribute("aria-label",grip.title);
+                grip.textContent="⠿";
+                PVI.styleMediaButton(grip);
+                grip.style.cssText+="position:absolute !important;top:6px !important;left:6px !important;z-index:4 !important;width:26px !important;min-width:26px !important;height:26px !important;padding:0 !important;cursor:move !important;touch-action:none !important;pointer-events:auto !important;";
+            }
             // A separate resize grip avoids stealing events from native playback.
             resize=doc.createElement("button");
             resize.type="button";
@@ -2711,8 +2752,8 @@ function colorWithAlpha(value, alpha, fallback) {
             resize.setAttribute("aria-label",resize.title);
             resize.textContent="◢";
             resize.style.cssText="position:absolute !important;bottom:2px !important;right:2px !important;z-index:3 !important;width:18px !important;height:18px !important;padding:0 !important;border:0 !important;border-radius:4px !important;background:rgba(15,23,42,.8) !important;color:white !important;cursor:nwse-resize !important;font:14px/18px system-ui !important;pointer-events:auto !important;";
-            resize.onmousedown=function(e){
-                if(e.button!==0) return;
+            resize.onpointerdown=function(e){
+                if(e.button!==0 || e.isPrimary===false) return;
                 e.stopImmediatePropagation();e.preventDefault();
                 if(card._endPinDrag) card._endPinDrag();
                 if(card._endPinResize) card._endPinResize();
@@ -2724,11 +2765,11 @@ function colorWithAlpha(value, alpha, fallback) {
                     var deltaX=ev.clientX-x,deltaY=(ev.clientY-y)*ratio;
                     var delta=Math.abs(deltaX)>=Math.abs(deltaY)?deltaX:deltaY;
                     var limit=Math.min(winW-initial.left,(winH-initial.top)*ratio);
-                    var width=Math.max(40,Math.min(limit,initial.width+delta));
+                    var width=Math.max(Math.max(40,40*ratio),Math.min(limit,initial.width+delta));
                     PVI.resizePinnedCard(card,width,width/ratio);
                     ev.preventDefault();ev.stopImmediatePropagation();
                 };
-                card._endPinResize=PVI.bindPinGesture(move,function(){
+                card._endPinResize=PVI.bindCapturedPinGesture(resize,e,move,function(){
                     card._endPinResize=null;
                 });
             };
@@ -2842,7 +2883,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 if (e.key === "Escape") {
                     if (launcher.getAttribute("aria-expanded")==="true") {setExpanded(false);launcher.focus();}
                     else PVI.removePinnedCard(card);
-                } else if (e.target === card && delta) {
+                } else if ((e.target === card || e.target === grip) && delta) {
                     var rect = card.getBoundingClientRect();
                     card._pinRestore = null;
                     card.style.setProperty("left", (rect.left + delta.x) + "px", "important");
@@ -2857,6 +2898,10 @@ function colorWithAlpha(value, alpha, fallback) {
 
             card.onmousedown = function (e) {
                 card.style.setProperty("z-index", String(++PVI.pinZ), "important");
+                if (e.target===grip) return;
+                startDrag(e);
+            };
+            function startDrag(e) {
                 if (
                     e.button !== 0 ||
                     (isVideo && e.target===image && !e.altKey) ||
@@ -2888,14 +2933,24 @@ function colorWithAlpha(value, alpha, fallback) {
                     ev.stopImmediatePropagation();
                     ev.preventDefault();
                 };
-                card._endPinDrag = PVI.bindPinGesture(move,function () {
+                var finish=function () {
                     card.style.cursor = "move";
                     drag = null;
                     card._endPinDrag = null;
-                });
+                };
+                card._endPinDrag = e.target===grip ?
+                    PVI.bindCapturedPinGesture(grip,e,move,finish) : PVI.bindPinGesture(move,finish);
                 e.stopImmediatePropagation();
                 e.preventDefault();
-            };
+            }
+            if (grip) {
+                grip.onpointerdown=function(e){
+                    if (e.isPrimary===false || e.button!==0) return;
+                    card.style.setProperty("z-index",String(++PVI.pinZ),"important");
+                    startDrag(e);
+                };
+                card.appendChild(grip);
+            }
 
             if (!isVideo) card.appendChild(image);
             card.appendChild(close);
