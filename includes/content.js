@@ -2152,6 +2152,7 @@ function colorWithAlpha(value, alpha, fallback) {
 
             if (!PVI.CTL) return;
             var capabilities=PVI.mediaCapabilities(), interactiveVideo=capabilities.interactiveVideo;
+            var pinPolicy=PVI.mediaPinPolicy(capabilities);
             if (PVI.CTL_VIDEO_CHROME) {
                 PVI.CTL_VIDEO_CHROME.style.setProperty("display",interactiveVideo && PVI.pinned?"flex":"none","important");
                 if (interactiveVideo) {
@@ -2211,7 +2212,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     label = PVI.pinned ? "Unpin" : "Pin";
                     buttons[i].title = PVI.pinned
                         ? "Unpin popup"
-                        : PVI.CNT===PVI.VID && !PVI.canDetachVideo() ? "Pin in place (independent playback unavailable for this source)" : "Pin popup";
+                        : pinPolicy.kind==="nativeVideo" && pinPolicy.mode==="live" ? "Pin in place (independent playback unavailable for this source)" : "Pin popup";
                     buttons[i].setAttribute("aria-label", buttons[i].title);
                 }
 
@@ -2327,7 +2328,8 @@ function colorWithAlpha(value, alpha, fallback) {
             // Managed streams remain in their original iframe; pin in place only.
             // Transfer eligible video immediately on the user gesture; do not
             // rely on hover movement events from the native video controls.
-            if (!PVI.pinned && PVI.canDetachVideo() && PVI.createPinnedCard()) {
+            var pinPolicy=PVI.mediaPinPolicy();
+            if (!PVI.pinned && pinPolicy.mode==="detach" && PVI.createPinnedCard()) {
                 PVI.reset(false);
                 PVI.TRG=null;
                 PVI.fireHide=false;
@@ -2336,7 +2338,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.pinned = !PVI.pinned;
             // Keep live media and non-reloadable image sources in the viewer.
             // Snapshot cards are only safe for decoded, ordinary HTTP images.
-            PVI._pinRetainLive = PVI.pinned && !PVI.canSnapshotImage() && !PVI.canDetachVideo();
+            PVI._pinRetainLive = PVI.pinned && pinPolicy.mode==="live";
             if (PVI.pinned) {
                 if (PVI.timers.m_move) {
                     win.cancelAnimationFrame(PVI.timers.m_move);
@@ -2541,6 +2543,15 @@ function colorWithAlpha(value, alpha, fallback) {
             });
             Port.send(msg);
         },
+        // Pinning policy is evaluated on demand: readiness, source and overlays
+        // can change between hover and the user's pin gesture.
+        mediaPinPolicy: function (capabilities) {
+            var media=capabilities||PVI.mediaCapabilities(), mode="live";
+            if (!media.ready) mode="unavailable";
+            else if (media.kind==="nativeVideo" && PVI.canDetachVideo()) mode="detach";
+            else if (media.kind==="image" && PVI.canSnapshotImage()) mode="snapshot";
+            return {kind:media.kind,mode:mode,interactive:media.interactiveVideo};
+        },
         canSnapshotImage: function () {
             var image = PVI.CNT;
             return !!(!PVI.legacyVideoPlayer() && image && image === PVI.IMG && image.localName === "img" &&
@@ -2602,8 +2613,8 @@ function colorWithAlpha(value, alpha, fallback) {
         createPinnedCard: function () {
             var src, rect, card, image, close, toolbar, drag, launcher;
 
-            var isVideo=PVI.canDetachVideo();
-            if (PVI.state !== 4 || (!isVideo && !PVI.canSnapshotImage())) {
+            var policy=PVI.mediaPinPolicy(), isVideo=policy.mode==="detach";
+            if (!isVideo && policy.mode!=="snapshot") {
                 return false;
             }
 
