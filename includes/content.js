@@ -1458,9 +1458,27 @@ function colorWithAlpha(value, alpha, fallback) {
             });
             PVI._legacyVideoObserver.observe(PVI.DIV,{childList:true,subtree:true});
         },
+        // Compute capabilities from the current viewer, not from the URL alone.
+        // Do not cache: community players can be inserted after the placeholder loads.
+        mediaCapabilities: function () {
+            var content=PVI.CNT, legacy=null, kind="unknown", surface=content||null;
+            if (content) {
+                if (content===PVI.VID) kind="nativeVideo";
+                else if (PVI._managedVideo && content===PVI._managedVideo.element) kind="managedVideo";
+                else if ((legacy=PVI.legacyVideoPlayer())) {kind="legacyVideo";surface=legacy;}
+                else if (content===PVI.IMG) kind="image";
+            }
+            var video=kind==="nativeVideo" || kind==="managedVideo" || kind==="legacyVideo";
+            var ready=PVI.state===4;
+            return {kind:kind,surface:surface,legacyPlayer:legacy,ready:ready,
+                interactiveVideo:ready&&video,
+                imageTransforms:content===PVI.IMG && !(ready&&video),
+                overlayVideo:kind==="managedVideo" || kind==="legacyVideo",
+                nativeVideo:kind==="nativeVideo",
+                hoverPadding:ready&&video?24:8};
+        },
         videoInteractive: function () {
-            return !!(PVI.state === 4 && PVI.CNT &&
-                (PVI.CNT === PVI.VID || (PVI._managedVideo && PVI.CNT === PVI._managedVideo.element) || PVI.legacyVideoPlayer()));
+            return PVI.mediaCapabilities().interactiveVideo;
         },
         galleryInteractive: function () {
             if (PVI.videoInteractive()) return true;
@@ -1474,17 +1492,16 @@ function colorWithAlpha(value, alpha, fallback) {
             // and controls without retaining unrelated bounding-box corners.
             var points = [];
             var regions = [target,media,controls];
-            var managed = PVI._managedVideo && PVI.CNT === PVI._managedVideo.element && PVI.state === 4;
-            if (managed) {
-                var shell = PVI._managedVideo.element;
+            var capabilities=PVI.mediaCapabilities();
+            if (capabilities.ready && capabilities.kind==="managedVideo") {
+                var shell = capabilities.surface;
                 if (shell.getBoundingClientRect) regions.push(shell.getBoundingClientRect());
                 var frame = shell.querySelector && shell.querySelector("iframe");
                 if (frame && frame.getBoundingClientRect) regions.push(frame.getBoundingClientRect());
             }
-            if (PVI.videoInteractive() && PVI.CNT.getBoundingClientRect) regions.push(PVI.CNT.getBoundingClientRect());
-            var legacy=PVI.legacyVideoPlayer();
-            if (legacy) regions.push(legacy.getBoundingClientRect());
-            var padding = PVI.videoInteractive() ? 24 : 8;
+            if (capabilities.interactiveVideo && PVI.CNT.getBoundingClientRect) regions.push(PVI.CNT.getBoundingClientRect());
+            if (capabilities.legacyPlayer) regions.push(capabilities.legacyPlayer.getBoundingClientRect());
+            var padding = capabilities.hoverPadding;
             if (PVI.CTL_ACTION_WRAP) regions.push(PVI.CTL_ACTION_WRAP.getBoundingClientRect());
             if (PVI._actionsExpanded && PVI.CTL_ACTIONS) regions.push(PVI.CTL_ACTIONS.getBoundingClientRect());
             regions.forEach(function (r) {
@@ -2134,7 +2151,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 dimensions;
 
             if (!PVI.CTL) return;
-            var interactiveVideo = PVI.videoInteractive(), legacyPlayer=PVI.legacyVideoPlayer();
+            var capabilities=PVI.mediaCapabilities(), interactiveVideo=capabilities.interactiveVideo;
             if (PVI.CTL_VIDEO_CHROME) {
                 PVI.CTL_VIDEO_CHROME.style.setProperty("display",interactiveVideo && PVI.pinned?"flex":"none","important");
                 if (interactiveVideo) {
@@ -2215,7 +2232,7 @@ function colorWithAlpha(value, alpha, fallback) {
 
                 var visible = order >= 0;
                 if (interactiveVideo && action === "pin") visible = true;
-                if ((PVI._managedVideo || legacyPlayer) && /^(?:download|fullscreen|open|copy)$/.test(action)) visible = false;
+                if ((PVI._managedVideo || capabilities.legacyPlayer) && /^(?:download|fullscreen|open|copy)$/.test(action)) visible = false;
                 if (action === "prev" || action === "next") {
                     visible = visible && layout === "gallery" && isAlbum;
                     if (!visible) {
@@ -2230,8 +2247,8 @@ function colorWithAlpha(value, alpha, fallback) {
                     action === "zoomIn" ||
                     action === "pan"
                 ) {
-                    visible = visible && PVI.CNT === PVI.IMG && !interactiveVideo;
-                } else if (action === "fullscreen" && PVI.CNT === PVI.VID) {
+                    visible = visible && capabilities.imageTransforms;
+                } else if (action === "fullscreen" && capabilities.nativeVideo) {
                     visible = false;
                 }
 
