@@ -1482,6 +1482,8 @@ function colorWithAlpha(value, alpha, fallback) {
             if (target && cfg.hz.scOffInInput &&
                 (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(target.nodeName||""))) return "local";
             if (PVI._actionsExpanded && key==="Escape") return "closeActions";
+            if (PVI.state===4 && cfg.keys && cfg.keys.hz_pin && PVI.videoInteractive() &&
+                parseHotkey(e,cfg.hz.numpad)===cfg.keys.hz_pin) return "pinVideo";
             if (!target) return "global";
             var media=PVI.mediaCapabilities();
             var managed=PVI._managedVideo && PVI._managedVideo.element;
@@ -1570,7 +1572,33 @@ function colorWithAlpha(value, alpha, fallback) {
                 media.surface.style.setProperty("width","100%","important");
                 media.surface.style.setProperty("height","100%","important");
             }
+            if (media.legacyPlayer) PVI.fitLegacyVideoControls(media.legacyPlayer);
             PVI.positionCornerActions();
+        },
+        // Scope responsive sizing to the community player, never site videos.
+        fitLegacyVideoControls: function (player) {
+            var nodes=player.querySelectorAll("video.vjs-tech,.vjs-control-bar,.vjs-progress-control");
+            player.style.setProperty("min-width","0","important");
+            player.style.setProperty("max-width","100%","important");
+            player.style.setProperty("overflow","hidden","important");
+            for (var i=0;i<nodes.length;i++) {
+                var node=nodes[i];
+                node.style.setProperty("min-width","0","important");
+                node.style.setProperty("max-width","100%","important");
+                node.style.setProperty("box-sizing","border-box","important");
+                if (node.localName==="video") {
+                    node.style.setProperty("width","100%","important");
+                    node.style.setProperty("height","100%","important");
+                    node.style.setProperty("object-fit","contain","important");
+                } else if (node.classList.contains("vjs-control-bar")) {
+                    node.style.setProperty("width","100%","important");
+                    node.style.setProperty("display","flex","important");
+                    node.style.setProperty("flex-wrap","nowrap","important");
+                    node.style.setProperty("overflow-x","auto","important");
+                } else {
+                    node.style.setProperty("flex","1 1 0","important");
+                }
+            }
         },
         // One geometry calculation for live and independent pinned cards.
         pinDragPosition: function (drag,x,y,width,height,viewportWidth,viewportHeight) {
@@ -1975,11 +2003,9 @@ function colorWithAlpha(value, alpha, fallback) {
             var r = PVI.DIV.getBoundingClientRect();
             var right = Math.max(6, Math.min(winW-42,winW-r.right+8));
             var top = Math.max(6, Math.min(winH-42,r.top+8));
+            if (PVI.videoInteractive() && PVI.pinned) right=Math.min(winW-42,right+130);
             PVI.CTL_ACTION_WRAP.style.setProperty("right",right+"px","important");
             PVI.CTL_ACTION_WRAP.style.setProperty("top",top+"px","important");
-            if (PVI.videoInteractive() && PVI.pinned) {
-                PVI.CTL_ACTION_WRAP.style.setProperty("right",Math.min(winW-42,right+130)+"px","important");
-            }
             if (PVI.CTL_ACTIONS) {
                 var menuWidth=Math.min(260,Math.max(1,winW-12));
                 PVI.CTL_ACTIONS.style.setProperty("right",Math.min(0,winW-right-6-menuWidth)+"px","important");
@@ -2204,14 +2230,13 @@ function colorWithAlpha(value, alpha, fallback) {
                         PVI.controlZoom(action);
                         break;
                     case "open":
-                        if (PVI.CNT && PVI.CNT.src) win.open(PVI.CNT.src, "_blank");
-                        break;
                     case "copy":
-                        if (PVI.CNT && PVI.CNT.src) {
-                            if (win.navigator.clipboard && win.navigator.clipboard.writeText) {
-                                win.navigator.clipboard.writeText(PVI.CNT.src);
-                            }
-                        }
+                        var capabilities=PVI.mediaCapabilities();
+                        var media=capabilities.overlayVideo?PVI.liveVideoFile(capabilities):PVI.CNT;
+                        var url=media && (media.currentSrc || media.src);
+                        if (url && action==="open") win.open(url,"_blank");
+                        if (url && action==="copy" && win.navigator.clipboard && win.navigator.clipboard.writeText)
+                            win.navigator.clipboard.writeText(url);
                         break;
                     case "download":
                         PVI.downloadCurrent();
@@ -2371,7 +2396,17 @@ function colorWithAlpha(value, alpha, fallback) {
 
                 var visible = order >= 0;
                 if (interactiveVideo && action === "pin") visible = true;
-                if ((PVI._managedVideo || capabilities.legacyPlayer) && /^(?:download|fullscreen|open|copy)$/.test(action)) visible = false;
+                if (capabilities.overlayVideo && action==="fullscreen") visible=false;
+                if (capabilities.overlayVideo && /^(?:download|open|copy)$/.test(action)) {
+                    var direct=PVI.liveVideoFile(capabilities);
+                    buttons[i].disabled=!direct;
+                    buttons[i].title=direct?label:"Direct video file unavailable (stream or protected source)";
+                    buttons[i].setAttribute("aria-disabled",String(!direct));
+                } else if (/^(?:download|open|copy)$/.test(action)) {
+                    buttons[i].disabled=false;
+                    buttons[i].removeAttribute("aria-disabled");
+                    buttons[i].title=label;
+                }
                 if (action === "prev" || action === "next") {
                     visible = visible && layout === "gallery" && isAlbum;
                     if (!visible) {
@@ -3098,21 +3133,28 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
             }
         },
+        liveVideoFile: function (capabilities) {
+            var media=capabilities||PVI.mediaCapabilities();
+            var video=media.legacyPlayer && media.legacyPlayer.querySelector("video.vjs-tech");
+            if (!video || !PVI.pinnedDownloadSource(video)) return null;
+            return video;
+        },
         downloadCurrent: function () {
             var msg, templateFilename;
-
-            if (!PVI.CNT || !PVI.CNT.src) return;
+            var capabilities=PVI.mediaCapabilities();
+            var media=capabilities.overlayVideo?PVI.liveVideoFile(capabilities):PVI.CNT;
+            if (!media || !(media.currentSrc || media.src)) return;
 
             msg = {
                 cmd: "download",
-                url: PVI.CNT.src,
+                url: media.currentSrc || media.src,
                 priorityExt: cfg.hz.ext,
                 mimetoext: JSON.stringify(parseJSONSetting(cfg.hz.ext2, {})),
-                ext: parseJSONSetting(cfg.hz.ext3, {})[PVI.CNT.audio ? "audio" : PVI.CNT.localName],
+                ext: parseJSONSetting(cfg.hz.ext3, {})[media.audio ? "audio" : media.localName],
             };
             templateFilename = buildDownloadFilename(
                 cfg.hz.downloadTemplate,
-                PVI.CNT,
+                media,
                 msg.ext || "",
                 1,
                 PVI.TRG && PVI.TRG.IMGS_caption
@@ -6321,6 +6363,11 @@ function colorWithAlpha(value, alpha, fallback) {
             }
             var route=PVI.mediaKeyboardRoute(e);
             if (route==="local") return;
+            if (route==="pinVideo") {
+                if (!e.repeat) PVI.togglePin();
+                pdsp(e);
+                return;
+            }
             if (route==="closeActions") {
                 PVI.setActionsExpanded(false);
                 if (PVI.CTL_ACTION_TOGGLE) PVI.CTL_ACTION_TOGGLE.focus();
