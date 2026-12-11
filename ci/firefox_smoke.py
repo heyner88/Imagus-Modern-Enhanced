@@ -768,6 +768,48 @@ try:
         ActionChains(driver).move_to_element(card.find_element(By.CSS_SELECTOR,'button[aria-label="Close pinned image"]')).click().perform()
         settings_wait.until(EC.staleness_of(card))
         report["checks"].append({"name":"pinned_image_collapsible_actions","status":"passed"})
+        # Exercise the actual content-script observer and pointer routing with a
+        # local DOM reproduction of the community Video.js overlay. No remote
+        # player scripts or Reddit network dependencies are needed.
+        driver.get(f"http://127.0.0.1:{server.server_port}/index.html")
+        ActionChains(driver).move_to_element(driver.find_element(By.CSS_SELECTOR,"#target img")).perform()
+        settings_wait.until(lambda d:d.execute_script(visible))
+        driver.execute_script("""const ctl=document.querySelector('.imagus-video-chrome');
+            const host=ctl.parentElement;
+            const overlay=document.createElement('div');
+            overlay.id='imagus-extension';overlay.className='imagus-videojs';
+            overlay.style.cssText='position:absolute;inset:0;z-index:1;pointer-events:none';
+            const video=document.createElement('video');video.className='vjs-tech';
+            video.src='/fixture.webm';video.controls=true;video.muted=true;
+            video.style.cssText='width:100%;height:100%;pointer-events:none !important';
+            overlay.appendChild(video);host.appendChild(overlay);
+            const probe=document.createElement('button');probe.id='ci-video-control';
+            probe.textContent='Playback control';probe.style.cssText='position:absolute;bottom:8px;left:8px;z-index:2;pointer-events:auto';
+            probe.addEventListener('click',()=>{probe.dataset.clicked='yes';video.pause();});
+            overlay.appendChild(probe);""")
+        legacy=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,"#imagus-extension.imagus-videojs")))
+        tech=legacy.find_element(By.CSS_SELECTOR,"video.vjs-tech")
+        settings_wait.until(lambda d:d.execute_script("return getComputedStyle(arguments[0]).pointerEvents==='auto' && arguments[0].readyState>=2",tech))
+        toggle=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'button[aria-label="Media actions"]')))
+        ActionChains(driver).move_to_element(toggle).click().perform()
+        pin=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]')))
+        ActionChains(driver).move_to_element(pin).click().perform()
+        settings_wait.until(lambda d:d.execute_script("return !!document.querySelector('[data-pinned=true] #imagus-extension')"))
+        close=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-video-chrome button[aria-label="Close video preview"]')))
+        grip=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-video-chrome button[aria-label="Move pinned video"]')))
+        probe=legacy.find_element(By.ID,"ci-video-control")
+        ActionChains(driver).move_to_element(probe).click().perform()
+        assert probe.get_attribute("data-clicked")=="yes", "Legacy player control did not receive a real click"
+        assert driver.execute_script("return document.querySelector('[data-pinned=true] #imagus-extension video')===arguments[0]",tech)
+        assert driver.execute_script("return !document.querySelector('.imagus-pinned-card')"), "Legacy player was detached as an image"
+        ActionChains(driver).move_to_element(close).click().perform()
+        settings_wait.until(lambda d:d.execute_script("return !document.querySelector('[data-pinned=true]')"))
+        settings_wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR,'.imagus-video-chrome')))
+        # Fixture owns this synthetic player; the community sieve normally
+        # supplies its own removal hooks. Do not claim disposal qualification.
+        driver.execute_script("const p=document.querySelector('#imagus-extension');if(p){p.querySelector('video').pause();p.remove();}")
+        report["checks"].append({"name":"legacy_overlay_real_pointer_pin_and_close","status":"passed"})
+
 
 
 
