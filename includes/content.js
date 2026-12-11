@@ -1475,6 +1475,36 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.DIV && PVI.DIV.contains(target)) return "dragImage";
             return "default";
         },
+        // Route focused controls before global shortcuts, including detached cards.
+        mediaKeyboardRoute: function (e) {
+            var target=e.target, key=e.key;
+            if (target && target.closest && target.closest(".imagus-pinned-card")) return "local";
+            if (target && cfg.hz.scOffInInput &&
+                (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(target.nodeName||""))) return "local";
+            if (PVI._actionsExpanded && key==="Escape") return "closeActions";
+            if (!target) return "global";
+            var media=PVI.mediaCapabilities();
+            var managed=PVI._managedVideo && PVI._managedVideo.element;
+            if ((managed && managed.contains(target)) ||
+                (media.legacyPlayer && media.legacyPlayer.contains(target)) ||
+                (media.nativeVideo && target===media.surface)) return "local";
+            if ((PVI.CTL && PVI.CTL.contains(target)) ||
+                (PVI.CTL_VIDEO_CHROME && PVI.CTL_VIDEO_CHROME.contains(target))) {
+                if (key==="Enter" || key===" " || key==="Tab") return "local";
+            }
+            return "global";
+        },
+        // Consistent keyboard movement for detached card position and size.
+        pinKeyboardDelta: function (key,shift) {
+            var step=shift?40:10;
+            switch(key) {
+                case "ArrowLeft": return {x:-step,y:0,size:-step};
+                case "ArrowRight": return {x:step,y:0,size:step};
+                case "ArrowUp": return {x:0,y:-step,size:-step};
+                case "ArrowDown": return {x:0,y:step,size:step};
+                default: return null;
+            }
+        },
         // Shared capture lifecycle: every session owns exactly its own listeners.
         bindPinGesture: function (move,finish) {
             var active=true;
@@ -2696,9 +2726,10 @@ function colorWithAlpha(value, alpha, fallback) {
                 });
             };
             resize.onkeydown=function(e){
-                if(!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
-                var r=card.getBoundingClientRect(),step=e.shiftKey?40:10;
-                var width=Math.max(40,r.width+((e.key==="ArrowLeft"||e.key==="ArrowUp")?-step:step));
+                var delta=PVI.pinKeyboardDelta(e.key,e.shiftKey);
+                if(!delta) return;
+                var r=card.getBoundingClientRect();
+                var width=Math.max(40,r.width+delta.size);
                 card._pinRestore=null;
                 PVI.resizePinnedCard(card,width,width*r.height/Math.max(1,r.width));
                 e.stopImmediatePropagation();e.preventDefault();
@@ -2800,14 +2831,15 @@ function colorWithAlpha(value, alpha, fallback) {
             };
 
             card.onkeydown = function (e) {
+                var delta=PVI.pinKeyboardDelta(e.key,e.shiftKey);
                 if (e.key === "Escape") {
                     if (launcher.getAttribute("aria-expanded")==="true") {setExpanded(false);launcher.focus();}
                     else PVI.removePinnedCard(card);
-                } else if (e.target === card && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
-                    var rect = card.getBoundingClientRect(), step = e.shiftKey ? 40 : 10;
+                } else if (e.target === card && delta) {
+                    var rect = card.getBoundingClientRect();
                     card._pinRestore = null;
-                    card.style.setProperty("left", (rect.left + (e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0)) + "px", "important");
-                    card.style.setProperty("top", (rect.top + (e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0)) + "px", "important");
+                    card.style.setProperty("left", (rect.left + delta.x) + "px", "important");
+                    card.style.setProperty("top", (rect.top + delta.y) + "px", "important");
                     PVI.resizePinnedCard(card, rect.width, rect.height);
                 } else {
                     return;
@@ -6160,16 +6192,14 @@ function colorWithAlpha(value, alpha, fallback) {
             if (!cfg.keys) {
                 return;
             }
-            if (PVI._actionsExpanded && e.key === "Escape") {
+            var route=PVI.mediaKeyboardRoute(e);
+            if (route==="local") return;
+            if (route==="closeActions") {
                 PVI.setActionsExpanded(false);
                 if (PVI.CTL_ACTION_TOGGLE) PVI.CTL_ACTION_TOGGLE.focus();
                 pdsp(e);
                 return;
             }
-            // Native button activation and tab traversal must not be captured
-            // by the global gallery/media shortcuts.
-            if (PVI.CTL && e.target && PVI.CTL.contains(e.target) &&
-                (e.key === "Enter" || e.key === " " || e.key === "Tab")) return;
 
             if (
                 !PVI.keyup_freeze_on &&
@@ -6223,17 +6253,6 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.m_over({ relatedTarget: PVI.TRG });
             }
 
-            pv = e.target;
-            if (
-                cfg.hz.scOffInInput &&
-                pv &&
-                /*pv !== PVI.INP && */ (pv.isContentEditable ||
-                    ((pv = pv.nodeName.toUpperCase()) &&
-                        (pv[2] === "X" || // teXtarea
-                            pv === "INPUT")))
-            ) {
-                return;
-            }
             //if(pv)prevent default etc
             pv = true;
             if (key === cfg.keys.hz_preload) {
