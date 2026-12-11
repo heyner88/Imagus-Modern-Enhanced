@@ -518,3 +518,41 @@ console.log("PASS: direct pinned video download eligibility and stream exclusion
     assert(Math.abs(bounded.width/bounded.height-320/180)<1e-8);
 }
 console.log("PASS: live video resize geometry");
+
+ // Live player actions must target the actual video, not the SVG placeholder.
+{
+    const a=source.indexOf("        liveVideoFile: function (");
+    const b=source.indexOf("        downloadCurrent: function (",a);
+    assert(a>=0&&b>a);
+    vm.runInContext("Object.assign(PVI,({"+source.slice(a,b)+"}));",ctx);
+    const video=Object.assign(element(),{localName:"video",duration:30,currentSrc:"https://example.com/clip.mp4"});
+    const bar=Object.assign(element(),{localName:"div",classList:{contains:c=>c==="vjs-control-bar"}});
+    const progress=Object.assign(element(),{localName:"div",classList:{contains:()=>false}});
+    const player=Object.assign(element(),{querySelector:()=>video,querySelectorAll:()=>[video,bar,progress],contains:t=>t===video||t===bar});
+    const media={legacyPlayer:player};
+    assert.equal(PVI.liveVideoFile(media),video);
+    video.currentSrc="blob:https://example.com/stream";
+    assert.equal(PVI.liveVideoFile(media),null);
+    assert.equal(PVI.liveVideoFile({legacyPlayer:null}),null);
+    PVI.fitLegacyVideoControls(player);
+    assert.equal(video.style.values.width,"100%");
+    assert.equal(bar.style.values.width,"100%");
+    assert.equal(bar.style.values["overflow-x"],"auto");
+    assert.equal(bar.style.values.display,undefined);
+    assert.equal(progress.style.values.flex,"1 1 0");
+    assert.equal(player.style.values.overflow,"hidden");
+    PVI.DIV={querySelector:()=>player};player.parentNode=PVI.DIV;
+    PVI.CNT=PVI.IMG={};PVI.state=4;PVI._managedVideo=null;
+    PVI.CTL=null;PVI.CTL_VIDEO_CHROME=null;PVI._actionsExpanded=false;
+    cfg.keys={hz_pin:"K"};ctx.parseHotkey=e=>e.key.toUpperCase();
+    assert.equal(keyRoute(video,"k"),"pinVideo");
+    assert.equal(keyRoute(bar,"k"),"pinVideo");
+    assert.equal(keyRoute(video," "),"local");
+    assert.equal(keyRoute(video,"ArrowRight"),"local");
+    assert.equal(keyRoute(input,"k"),"local");
+    assert.equal(keyRoute(focusedCard,"k"),"local");
+    PVI.DIV.querySelector=()=>null;
+    assert.equal(keyRoute({},"k"),"global");
+    delete cfg.keys;
+}
+console.log("PASS: live video source eligibility, control bounds and configurable pin key");
