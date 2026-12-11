@@ -1880,7 +1880,6 @@ function colorWithAlpha(value, alpha, fallback) {
                 download:"M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",
                 fullscreen:"M8 3H3v5 M16 3h5v5 M21 16v5h-5 M3 16v5h5",
                 pin:"M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6 M12 15v6",
-                close:"M6 6l12 12 M18 6L6 18",
                 chevron:"M6 9l6 6 6-6"
             };
             var ns="http://www.w3.org/2000/svg", svg=doc.createElementNS(ns,"svg"), path=doc.createElementNS(ns,"path");
@@ -1956,7 +1955,6 @@ function colorWithAlpha(value, alpha, fallback) {
             addButton("download", "↓", "Download media");
             addButton("fullscreen", "⛶", "Toggle full zoom");
             addButton("pin", "📌 Pin", "Pin popup");
-            addButton("close", "×", "Close video preview");
 
             var actionToggle = doc.createElement("button");
             actionToggle.type = "button";
@@ -2097,9 +2095,6 @@ function colorWithAlpha(value, alpha, fallback) {
                     case "pin":
                         PVI.togglePin();
                         break;
-                    case "close":
-                        PVI.reset(true);
-                        break;
                 }
             };
 
@@ -2220,7 +2215,6 @@ function colorWithAlpha(value, alpha, fallback) {
 
                 var visible = order >= 0;
                 if (interactiveVideo && action === "pin") visible = true;
-                if (action === "close") visible = interactiveVideo;
                 if ((PVI._managedVideo || legacyPlayer) && /^(?:download|fullscreen|open|copy)$/.test(action)) visible = false;
                 if (action === "prev" || action === "next") {
                     visible = visible && layout === "gallery" && isAlbum;
