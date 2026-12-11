@@ -226,3 +226,45 @@ legacy.parentNode={};
 assert.equal(PVI.legacyVideoPlayer(),null);
 assert.equal(PVI.videoInteractive(),false);
 console.log("PASS: community Video.js SVG placeholder recognized as interactive live video");
+
+ // Capability classification is independent of the configured toolbar layout.
+PVI._managedVideo=null;
+PVI.DIV.querySelector=()=>null;
+for(const layout of ["minimal","gallery","developer"]){
+    cfg.hz.popupLayout=layout;
+    for(const state of [3,4]){
+        PVI.state=state;
+        for(const kind of ["image","nativeVideo","managedVideo","legacyVideo","unknown"]){
+            PVI.IMG={localName:"img"};
+            PVI.VID={localName:"video"};
+            const managed={};
+            PVI._managedVideo=kind==="managedVideo"?{element:managed}:null;
+            legacy.parentNode=kind==="legacyVideo"?PVI.DIV:null;
+            PVI.DIV.querySelector=()=>kind==="legacyVideo"?legacy:null;
+            PVI.CNT=kind==="image"||kind==="legacyVideo"?PVI.IMG:
+                kind==="nativeVideo"?PVI.VID:kind==="managedVideo"?managed:{};
+            const c=PVI.mediaCapabilities();
+            const isVideo=kind.endsWith("Video");
+            assert.equal(c.kind,kind);
+            assert.equal(c.ready,state===4);
+            assert.equal(c.interactiveVideo,state===4&&isVideo);
+            assert.equal(c.hoverPadding,state===4&&isVideo?24:8);
+            assert.equal(c.nativeVideo,kind==="nativeVideo");
+            assert.equal(c.overlayVideo,kind==="managedVideo"||kind==="legacyVideo");
+            assert.equal(c.surface,kind==="legacyVideo"?legacy:PVI.CNT);
+            assert.equal(c.imageTransforms,kind==="image"||(kind==="legacyVideo"&&state!==4));
+        }
+    }
+}
+PVI.state=4;PVI.CNT=PVI.IMG;PVI._managedVideo=null;
+PVI.DIV.querySelector=()=>null;
+assert.equal(PVI.mediaCapabilities().kind,"image");
+legacy.parentNode=PVI.DIV;
+PVI.DIV.querySelector=()=>legacy;
+assert.equal(PVI.mediaCapabilities().kind,"legacyVideo");
+PVI.DIV.querySelector=()=>null;
+assert.equal(PVI.mediaCapabilities().kind,"image");
+PVI.CNT=null;
+assert.equal(PVI.mediaCapabilities().kind,"unknown");
+assert.equal(PVI.mediaCapabilities().interactiveVideo,false);
+console.log("PASS: shared capabilities across media kinds, layouts, readiness and late overlay transitions");
