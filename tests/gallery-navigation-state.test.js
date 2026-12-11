@@ -445,3 +445,40 @@ assert.equal(PVI.galleryContainsPoint(900,900,cap),false);
 assert.equal(shellReads,2);assert.equal(frameReads,2);
 PVI._managedVideo=null;
 console.log("PASS: event-local capability reuse, fresh overlay detection and distinct geometry reads");
+
+ // Captured grips keep pointer ownership over a native player and clean up.
+{
+    const handlers=new Map(), windowHandlers=new Map();
+    let captured=null, moved=0, finished=0;
+    const grip={
+        setPointerCapture(id){captured=id;},
+        hasPointerCapture(id){return captured===id;},
+        releasePointerCapture(id){assert.equal(captured,id);captured=null;},
+        addEventListener(type,fn){handlers.set(type,fn);},
+        removeEventListener(type,fn){assert.equal(handlers.get(type),fn);handlers.delete(type);}
+    };
+    ctx.win={
+        addEventListener(type,fn){windowHandlers.set(type,fn);},
+        removeEventListener(type,fn){assert.equal(windowHandlers.get(type),fn);windowHandlers.delete(type);}
+    };
+    for(const reason of ["pointerup","pointercancel","lostpointercapture","blur","cancel","buttons"]){
+        const end=PVI.bindCapturedPinGesture(grip,{pointerId:7},()=>moved++,()=>finished++);
+        assert.equal(captured,7);assert.equal(handlers.size,4);
+        const before=moved,previous=finished;
+        handlers.get("pointermove")({pointerId:8,buttons:1});
+        assert.equal(moved,before);
+        handlers.get("pointermove")({pointerId:7,buttons:1});
+        assert.equal(moved,before+1);
+        if(reason==="blur")windowHandlers.get("blur")();
+        else if(reason==="cancel")end();
+        else if(reason==="buttons")handlers.get("pointermove")({pointerId:7,buttons:0});
+        else {
+            if(reason==="lostpointercapture")captured=null;
+            handlers.get(reason)({pointerId:7});
+        }
+        assert.equal(captured,null);assert.equal(handlers.size,0);
+        assert.equal(windowHandlers.size,0);assert.equal(finished,previous+1);
+        end();assert.equal(finished,previous+1);
+    }
+}
+console.log("PASS: pinned grip pointer capture, pointer isolation and cancellation");
