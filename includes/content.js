@@ -5849,10 +5849,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
         },
         hide: function (e) {
-            PVI.pinDragEnd();
-            PVI._toolbarPointerDown = false;
-            PVI._toolbarActive = false;
-            PVI.pinned = false;
+            PVI.releaseViewerInteraction();
             PVI.HD_cursor(true);
             PVI.fireHide = false;
 
@@ -5934,27 +5931,38 @@ function colorWithAlpha(value, alpha, fallback) {
 
             PVI.timers.anim_end = setTimeout(PVI.reset, PVI.anim.maxDelay);
         },
-        reset: function (preventImmediateHover, preserveResolver) {
+        // End a viewer interaction session without touching independent cards.
+        releaseViewerInteraction: function () {
             PVI.pinDragEnd();
-            if (!PVI.DIV) {
-                return;
-            }
-
+            win.removeEventListener("mousemove", PVI.pinDragMove, true);
+            win.removeEventListener("mouseup", PVI.pinDragEnd, true);
+            win.removeEventListener("blur", PVI.pinDragEnd, true);
+            PVI._pinDragging = false;
+            PVI._pinDrag = null;
             PVI._toolbarPointerDown = false;
             PVI._toolbarActive = false;
             PVI.pinned = false;
             PVI._pinRetainLive = false;
-            if (PVI._legacyVideoObserver) {PVI._legacyVideoObserver.disconnect();PVI._legacyVideoObserver=null;}
+            if (PVI._legacyVideoObserver) {
+                var observer=PVI._legacyVideoObserver;
+                PVI._legacyVideoObserver=null;
+                observer.disconnect();
+            }
             if (PVI.CTL_VIDEO_CHROME) PVI.CTL_VIDEO_CHROME.style.setProperty("display","none","important");
-            PVI.DIV.style.removeProperty("pointer-events");
-            if (PVI.VID && typeof PVI._pinVideoControls === "boolean") PVI.VID.controls = PVI._pinVideoControls;
-            PVI._pinVideoControls = null;
-            win.removeEventListener("mousemove", PVI.pinDragMove, true);
-            win.removeEventListener("mouseup", PVI.pinDragEnd, true);
-            PVI._pinDragging = false;
-            PVI._pinDrag = null;
-            PVI.DIV.removeAttribute("data-pinned");
-            PVI.DIV.style.cursor = "";
+            if (PVI.VID && typeof PVI._pinVideoControls === "boolean") PVI.VID.controls=PVI._pinVideoControls;
+            PVI._pinVideoControls=null;
+            if (PVI.DIV) {
+                PVI.DIV.style.removeProperty("pointer-events");
+                PVI.DIV.removeAttribute("data-pinned");
+                PVI.DIV.style.cursor="";
+            }
+        },
+        reset: function (preventImmediateHover, preserveResolver) {
+            PVI.releaseViewerInteraction();
+            if (!PVI.DIV) {
+                return;
+            }
+
 
             if (PVI.iFrame) {
                 win.parent.postMessage(

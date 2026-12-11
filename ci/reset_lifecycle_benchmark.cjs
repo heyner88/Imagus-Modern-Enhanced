@@ -5,6 +5,8 @@ const assert=require('node:assert/strict');
 const src=fs.readFileSync('includes/content.js','utf8');
 const start=src.indexOf('        reset: function (preventImmediateHover, preserveResolver)');
 const end=src.indexOf('        onVisibilityChange: function (',start);
+const interactionStart=src.indexOf('        releaseViewerInteraction: function ()');
+assert(interactionStart>=0&&interactionStart<start);
 assert(start>=0&&end>start);
 const galleryStart=src.indexOf('        galleryThumbnailWindow: function (');
 const galleryEnd=src.indexOf('        updateGalleryControls: function (',galleryStart);
@@ -15,7 +17,7 @@ assert(actionsStart>=0&&actionsEnd>actionsStart);
 const managedStart=src.indexOf('        releaseManagedVideo: function (');
 const managedEnd=src.indexOf('        startManagedVideo: function (',managedStart);
 assert(managedStart>=0&&managedEnd>managedStart);
-const active=new Map(), listeners=new Set();
+const active=new Map(), listeners=new Map();
 let serial=0,loads=0;
 const noop=()=>{};
 const el=()=>({style:{setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}},removeAttribute(k){delete this[k]},src:'fixture'});
@@ -24,14 +26,15 @@ const PVI={DIV:el(),LDR:el(),VID:el(),IMG:el(),CTL:el(),CTL_VIDEO_CHROME:el(),CT
  pinDragMove:()=>{},timers:{}};
 PVI.VID.load=()=>loads++;
 PVI.DIV.appendChild=node=>{node.parentNode=PVI.DIV;};
-const win={removeEventListener(type,fn){listeners.delete(fn)}};
+const win={removeEventListener(type,fn){const fns=listeners.get(type);if(fns){fns.delete(fn);if(!fns.size) listeners.delete(type);}}};
+function listen(type,fn){if(!listeners.has(type)) listeners.set(type,new Set());listeners.get(type).add(fn);}
 PVI._throttled_m_move.cancel=noop;
 const cfg={hz:{LDRanimate:false}};
 const clear=id=>active.delete(id);
-vm.runInNewContext('Object.assign(PVI,{'+src.slice(galleryStart,galleryEnd)+src.slice(actionsStart,actionsEnd)+src.slice(managedStart,managedEnd)+src.slice(start,end)+'});',
+vm.runInNewContext('Object.assign(PVI,{'+src.slice(galleryStart,galleryEnd)+src.slice(actionsStart,actionsEnd)+src.slice(managedStart,managedEnd)+src.slice(interactionStart,end)+'});',
  {PVI,win,cfg,platform:{wheel:'wheel',transform:'transform'},clearTimeout:clear,clearInterval:clear});
 function timer(name){const id=++serial;active.set(id,name);PVI.timers[name]=id;return id}
-let preserved=0,managedDisposals=0,managedCases=0;
+let preserved=0,managedDisposals=0,managedCases=0,observerDisconnections=0,observerCases=0;
 for(let i=0;i<2000;i++){
  PVI.state=4;PVI.node={};PVI.CNT=i%2?PVI.IMG:PVI.VID;PVI.CNT.src='fixture';
  if(i%5===0){const shell=el(); PVI.CNT=shell; PVI._managedVideo={element:shell,dispose(){managedDisposals++;}}; managedCases++;}
@@ -40,7 +43,11 @@ for(let i=0;i<2000;i++){
  PVI.CTL_GALLERY.textContent='2 / 5';PVI.CTL_GALLERY['aria-label']='Gallery item 2 of 5';
  PVI.pinned=true;PVI._pinDragging=true;PVI._pinDrag={};
  PVI.CTL_VIDEO_CHROME.style.setProperty('display','flex');PVI.DIV.style.setProperty('pointer-events','auto');
- for(const fn of [PVI.pinDragMove,PVI.pinDragEnd,PVI._throttled_m_move,PVI.wheeler]) listeners.add(fn);
+ listen('mousemove',PVI.pinDragMove);listen('mouseup',PVI.pinDragEnd);listen('blur',PVI.pinDragEnd);listen('mousemove',PVI._throttled_m_move);listen('wheel',PVI.wheeler);
+ if(i%3===0){PVI._legacyVideoObserver={disconnect(){observerDisconnections++;}};observerCases++;}
+ PVI.VID.controls=true;PVI._pinVideoControls=false;
+ PVI.DIV['data-pinned']='true';PVI._pinRetainLive=true;
+ PVI._toolbarPointerDown=true;PVI._toolbarActive=true;
  for(const name of ['preview','onReady','delayed_loader','anim_end','cursor_hide']) timer(name);
  const resolver=timer('resolver');
  const keep=i%4===0;
@@ -48,6 +55,10 @@ for(let i=0;i<2000;i++){
  assert.equal(PVI._managedVideo||null,null);assert.equal(managedDisposals,managedCases);
  assert.equal(PVI.state,1);assert.equal(PVI.node,null);assert.equal(PVI._pinDrag,null);
  assert.equal(PVI.pinned,false);assert.equal(PVI._pinDragging,false);
+ assert.equal(PVI._legacyVideoObserver||null,null);assert.equal(observerDisconnections,observerCases);
+ assert.equal(PVI.VID.controls,false);assert.equal(PVI._pinVideoControls,null);
+ assert.equal(PVI.DIV['data-pinned'],undefined);assert.equal(PVI._pinRetainLive,false);
+ assert.equal(PVI._toolbarPointerDown,false);assert.equal(PVI._toolbarActive,false);
  assert.equal(PVI.CTL_VIDEO_CHROME.style.display,'none');assert.equal(PVI.DIV.style['pointer-events'],undefined);
  assert.equal(PVI.CNT.src,undefined);assert.equal(PVI.DIV.style.display,'none');
  assert.equal(PVI.CTL.parentNode,PVI.DIV);assert.equal(PVI._actionsExpanded,false);assert.equal(PVI.CTL_ACTION_TOGGLE['aria-expanded'],'false');
@@ -60,6 +71,10 @@ for(let i=0;i<2000;i++){
  PVI.reset(false,false);assert.equal(active.size,0);assert.equal(Object.keys(PVI.timers).length,0);}
 }
 assert.equal(active.size,0);assert.equal(listeners.size,0);
+// Hide and reset can both call teardown; repeat cleanup without re-disposing.
+PVI.releaseViewerInteraction();PVI.releaseViewerInteraction();
+assert.equal(observerDisconnections,observerCases);assert.equal(managedDisposals,managedCases);
+assert.equal(listeners.size,0);
 // Exercise the real throttle with deterministic time and delayed timer delivery.
 const throttleStart=src.indexOf('function throttle(fn, wait) {');
 const throttleEnd=src.indexOf('\n// Share only',throttleStart);
@@ -85,7 +100,7 @@ now=141;const [id,fn]=pending.entries().next().value;pending.delete(id);fn();
 assert.deepEqual(delivered,['first','latest','new-hover','trailing-new']);
 move.cancel();assert.equal(pending.size,0);
 console.log('Hover throttle latest-event delivery and cancellation passed');
-const report={status:'passed',cycles:2000,preservedResolverCases:preserved,remainingModeledTimers:active.size,remainingModeledListeners:listeners.size,videoLoadCalls:loads,managedCases,managedDisposals};
+const report={status:'passed',cycles:2000,preservedResolverCases:preserved,remainingModeledTimers:active.size,remainingModeledListeners:listeners.size,videoLoadCalls:loads,managedCases,managedDisposals,observerCases,observerDisconnections};
 fs.mkdirSync('reports',{recursive:true});fs.writeFileSync('reports/reset-lifecycle.json',JSON.stringify(report,null,2));console.log(report);
 
  // Exercise actual media-size decision logic without a browser layout engine.
