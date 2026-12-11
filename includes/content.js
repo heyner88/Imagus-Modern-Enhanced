@@ -1550,6 +1550,28 @@ function colorWithAlpha(value, alpha, fallback) {
             win.addEventListener("blur",end,true);
             return end;
         },
+        // Resize the live viewer in place; do not reload or reparent the player.
+        liveVideoResizeSize: function (rect,dx,dy,vw,vh) {
+            var ratio=rect.width/Math.max(1,rect.height);
+            if (!Number.isFinite(ratio) || ratio<=0) ratio=1;
+            var delta=Math.abs(dx)>=Math.abs(dy*ratio)?dx:dy*ratio;
+            var limit=Math.max(1,Math.min(vw-rect.left,(vh-rect.top)*ratio));
+            var minimum=Math.min(limit,Math.max(80,80*ratio));
+            var width=Math.max(minimum,Math.min(limit,rect.width+delta));
+            return {width:width,height:width/ratio};
+        },
+        applyLiveVideoSize: function (size) {
+            var media=PVI.mediaCapabilities();
+            if (!PVI.pinned || !media.interactiveVideo || !PVI.DIV) return;
+            PVI.DIV.style.width=size.width+"px";
+            PVI.DIV.style.height=size.height+"px";
+            // Legacy community players may have fixed inline dimensions.
+            if (media.surface && media.surface.style) {
+                media.surface.style.setProperty("width","100%","important");
+                media.surface.style.setProperty("height","100%","important");
+            }
+            PVI.positionCornerActions();
+        },
         // One geometry calculation for live and independent pinned cards.
         pinDragPosition: function (drag,x,y,width,height,viewportWidth,viewportHeight) {
             return {
@@ -1956,7 +1978,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.CTL_ACTION_WRAP.style.setProperty("right",right+"px","important");
             PVI.CTL_ACTION_WRAP.style.setProperty("top",top+"px","important");
             if (PVI.videoInteractive() && PVI.pinned) {
-                PVI.CTL_ACTION_WRAP.style.setProperty("right",Math.min(winW-42,right+90)+"px","important");
+                PVI.CTL_ACTION_WRAP.style.setProperty("right",Math.min(winW-42,right+130)+"px","important");
             }
             if (PVI.CTL_ACTIONS) {
                 var menuWidth=Math.min(260,Math.max(1,winW-12));
@@ -2218,6 +2240,34 @@ function colorWithAlpha(value, alpha, fallback) {
             grip.onmousedown=function(e){
                 if(e.button!==0 || !PVI.pinned || !PVI.videoInteractive()) return;
                 e.stopPropagation();PVI.beginPinDrag(e);
+            };
+            var resizeVideo=chromeButton("","Resize pinned video");
+            resizeVideo.appendChild(PVI.mediaActionIcon("resize"));
+            resizeVideo.style.setProperty("cursor","nwse-resize","important");
+            resizeVideo.style.setProperty("touch-action","none","important");
+            resizeVideo.onpointerdown=function(e){
+                if(e.button!==0 || e.isPrimary===false || !PVI.pinned || !PVI.videoInteractive()) return;
+                e.stopImmediatePropagation();e.preventDefault();
+                PVI.pinDragEnd();
+                var viewer=PVI.DIV, initial=viewer.getBoundingClientRect(), x=e.clientX,y=e.clientY;
+                PVI._pinDragging=true;
+                PVI._endLivePinGesture=PVI.bindCapturedPinGesture(resizeVideo,e,function(ev){
+                    if(!PVI.pinned || PVI.DIV!==viewer || !PVI.videoInteractive()){PVI.pinDragEnd();return;}
+                    viewportDimensions();
+                    var size=PVI.liveVideoResizeSize(initial,ev.clientX-x,ev.clientY-y,winW,winH);
+                    PVI.applyLiveVideoSize(size);
+                    ev.preventDefault();ev.stopImmediatePropagation();
+                },function(){
+                    PVI._endLivePinGesture=null;
+                    PVI.pinDragEnd();
+                });
+            };
+            resizeVideo.onkeydown=function(e){
+                var delta=PVI.pinKeyboardDelta(e.key,e.shiftKey);
+                if(!delta || !PVI.pinned || !PVI.videoInteractive()) return;
+                viewportDimensions();
+                PVI.applyLiveVideoSize(PVI.liveVideoResizeSize(PVI.DIV.getBoundingClientRect(),delta.size,0,winW,winH));
+                e.preventDefault();e.stopImmediatePropagation();
             };
             var closeVideo=chromeButton("×","Close video preview");
             closeVideo.onclick=function(e){e.preventDefault();e.stopPropagation();PVI.reset(true);};
