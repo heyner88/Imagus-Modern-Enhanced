@@ -505,3 +505,16 @@ console.log("PASS: pinned grip pointer capture, pointer isolation and cancellati
     assert.equal(PVI.pinnedDownloadSource(null),null);
 }
 console.log("PASS: direct pinned video download eligibility and stream exclusions");
+
+ // Live video geometry is bounded and preserves aspect ratio.
+{
+    const r={left:100,top:50,width:320,height:180};
+    const grow=PVI.liveVideoResizeSize(r,80,0,1000,800);
+    assert.equal(grow.width,400);assert.equal(grow.height,225);
+    const shrink=PVI.liveVideoResizeSize(r,-500,0,1000,800);
+    assert(Math.abs(shrink.height-80)<1e-8);
+    const bounded=PVI.liveVideoResizeSize(r,5000,5000,600,400);
+    assert(bounded.width<=500 && bounded.height<=350);
+    assert(Math.abs(bounded.width/bounded.height-320/180)<1e-8);
+}
+console.log("PASS: live video resize geometry");
