@@ -1984,6 +1984,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 download:"M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",
                 fullscreen:"M8 3H3v5 M16 3h5v5 M21 16v5h-5 M3 16v5h5",
                 pin:"M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6 M12 15v6",
+                resize:"M4 10V4h6 M4 4l6 6 M14 14l6 6 M14 20h6v-6",
                 chevron:"M6 9l6 6 6-6"
             };
             var ns="http://www.w3.org/2000/svg", svg=doc.createElementNS(ns,"svg"), path=doc.createElementNS(ns,"path");
@@ -2544,7 +2545,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             image = card.querySelector("img,video");
-            src = image && image.src;
+            src = image && (image.currentSrc || image.src);
             if (!src) {
                 return;
             }
@@ -2599,9 +2600,21 @@ function colorWithAlpha(value, alpha, fallback) {
                 PVI.downloadPinnedCard(card);
             }
         },
+        // Only direct, unprotected video files are eligible; do not download manifests.
+        pinnedDownloadSource: function (media) {
+            if (!media) return null;
+            var src=media.currentSrc || media.src || "";
+            if (media.localName!=="video") return src || null;
+            if (media.srcObject || media.mediaKeys || !Number.isFinite(media.duration) || media.duration<=0) return null;
+            try {
+                var url=new URL(src);
+                return /^https?:$/.test(url.protocol) && !url.username && !url.password &&
+                    !/\.(?:m3u8|mpd)$/i.test(url.pathname) ? src : null;
+            } catch (_) {return null;}
+        },
         downloadPinnedCard: function (card) {
-            var image = card && card.querySelector("img"),
-                src = image && image.src,
+            var image = card && card.querySelector("img,video"),
+                src = PVI.pinnedDownloadSource(image),
                 msg;
 
             if (!src) {
@@ -2613,7 +2626,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 url: src,
                 priorityExt: cfg.hz.ext,
                 mimetoext: JSON.stringify(parseJSONSetting(cfg.hz.ext2, {})),
-                ext: parseJSONSetting(cfg.hz.ext3, {}).img,
+                ext: parseJSONSetting(cfg.hz.ext3, {})[image.audio ? "audio" : image.localName],
             };
             var filename = buildDownloadFilename(cfg.hz.downloadTemplate, image, msg.ext || "", 1);
             if (filename) msg.filename = filename;
@@ -2750,8 +2763,9 @@ function colorWithAlpha(value, alpha, fallback) {
             resize.IMGS_=true;
             resize.title="Resize pinned "+mediaLabel+" (arrow keys; Shift for larger steps)";
             resize.setAttribute("aria-label",resize.title);
-            resize.textContent="◢";
-            resize.style.cssText="position:absolute !important;bottom:2px !important;right:2px !important;z-index:3 !important;width:18px !important;height:18px !important;padding:0 !important;border:0 !important;border-radius:4px !important;background:rgba(15,23,42,.8) !important;color:white !important;cursor:nwse-resize !important;font:14px/18px system-ui !important;pointer-events:auto !important;";
+            resize.appendChild(PVI.mediaActionIcon("resize"));
+            PVI.styleMediaButton(resize);
+            resize.style.cssText+="position:absolute !important;"+(isVideo?"top:6px !important;left:38px !important;cursor:nwse-resize !important;":"bottom:2px !important;right:2px !important;cursor:nwse-resize !important;")+"z-index:5 !important;width:26px !important;min-width:26px !important;height:26px !important;padding:0 !important;touch-action:none !important;pointer-events:auto !important;";
             resize.onpointerdown=function(e){
                 if(e.button!==0 || e.isPrimary===false) return;
                 e.stopImmediatePropagation();e.preventDefault();
@@ -2847,7 +2861,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     icon = definition[1],
                     label = definition[2];
 
-                if (order < 0 || (isVideo && action==="download")) {
+                if (order < 0 || (action==="download" && !PVI.pinnedDownloadSource(image))) {
                     return;
                 }
 
