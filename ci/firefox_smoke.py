@@ -697,6 +697,7 @@ try:
             raise AssertionError("Video playback hit diagnostics: "+json.dumps(video_hit(driver)))
         ActionChains(driver).move_to_element(toggle).click().perform()
         pin=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-media-actions button[data-action="pin"]')))
+        assert not driver.find_elements(By.CSS_SELECTOR,'.imagus-media-actions button[data-action="close"]')
         for action in ["zoomOut","zoomIn","fit","pan"]:
             assert not driver.find_element(By.CSS_SELECTOR,'.imagus-media-actions button[data-action="'+action+'"]').is_displayed(),action
         driver.execute_script("arguments[0].dataset.ciPlayer='original';",video)
