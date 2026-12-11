@@ -753,6 +753,14 @@ try:
             t.style.cssText='position:fixed;right:0;bottom:0;width:12px;height:12px;z-index:2147483647';document.body.appendChild(t);""")
         ActionChains(driver).move_to_element(driver.find_element(By.ID,"ci-pin-away")).perform()
         card=settings_wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.imagus-pinned-card')))
+        resize=card.find_element(By.CSS_SELECTOR,'.imagus-pinned-resize')
+        before=card.rect
+        ActionChains(driver).move_to_element(resize).click_and_hold().move_by_offset(-35,-25).release().perform()
+        settings_wait.until(lambda d:card.rect["width"]<before["width"])
+        after=card.rect
+        assert abs(after["width"]/after["height"]-before["width"]/before["height"])<0.05,(before,after)
+        assert after["x"]>=0 and after["y"]>=0,after
+        report["checks"].append({"name":"pinned_image_resize_grip","status":"passed"})
         launcher=card.find_element(By.CSS_SELECTOR,'.imagus-pinned-card-toggle')
         menu=card.find_element(By.CSS_SELECTOR,'.imagus-pinned-card-controls')
         assert not menu.is_displayed()

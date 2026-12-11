@@ -2445,6 +2445,7 @@ function colorWithAlpha(value, alpha, fallback) {
             });
         },
         removePinnedCard: function (card) {
+            if (card._endPinResize) card._endPinResize();
             if (card._endPinDrag) card._endPinDrag();
             var video=card.querySelector("video");
             if (video) {video.pause();video.removeAttribute("src");video.load();}
@@ -2615,7 +2616,7 @@ function colorWithAlpha(value, alpha, fallback) {
             }
         },
         createPinnedCard: function () {
-            var src, rect, card, image, close, toolbar, drag, launcher;
+            var src, rect, card, image, close, toolbar, drag, launcher, resize;
 
             var policy=PVI.mediaPinPolicy(), isVideo=policy.mode==="detach";
             if (!isVideo && policy.mode!=="snapshot") {
@@ -2649,6 +2650,51 @@ function colorWithAlpha(value, alpha, fallback) {
                 " !important; overflow:hidden !important; box-sizing:border-box !important; background:#111827 !important; border:1px solid rgba(148,163,184,.55) !important; border-radius:8px !important; box-shadow:0 12px 36px rgba(15,23,42,.28) !important; cursor:move !important; pointer-events:auto !important;";
 
             card.style.setProperty("isolation","isolate","important");
+            // A separate resize grip avoids stealing events from native playback.
+            resize=doc.createElement("button");
+            resize.type="button";
+            resize.className="imagus-pinned-resize";
+            resize.IMGS_=true;
+            resize.title="Resize pinned "+mediaLabel+" (arrow keys; Shift for larger steps)";
+            resize.setAttribute("aria-label",resize.title);
+            resize.textContent="◢";
+            resize.style.cssText="position:absolute !important;bottom:2px !important;right:2px !important;z-index:3 !important;width:18px !important;height:18px !important;padding:0 !important;border:0 !important;border-radius:4px !important;background:rgba(15,23,42,.8) !important;color:white !important;cursor:nwse-resize !important;font:14px/18px system-ui !important;pointer-events:auto !important;";
+            resize.onmousedown=function(e){
+                if(e.button!==0) return;
+                e.stopImmediatePropagation();e.preventDefault();
+                if(card._endPinDrag) card._endPinDrag();
+                if(card._endPinResize) card._endPinResize();
+                card._pinRestore=null;
+                var initial=card.getBoundingClientRect(),x=e.clientX,y=e.clientY;
+                var move=function(ev){
+                    viewportDimensions();
+                    var ratio=initial.width/Math.max(1,initial.height);
+                    var deltaX=ev.clientX-x,deltaY=(ev.clientY-y)*ratio;
+                    var delta=Math.abs(deltaX)>=Math.abs(deltaY)?deltaX:deltaY;
+                    var limit=Math.min(winW-initial.left,(winH-initial.top)*ratio);
+                    var width=Math.max(40,Math.min(limit,initial.width+delta));
+                    PVI.resizePinnedCard(card,width,width/ratio);
+                    ev.preventDefault();ev.stopImmediatePropagation();
+                };
+                var end=function(){
+                    win.removeEventListener("mousemove",move,true);
+                    win.removeEventListener("mouseup",end,true);
+                    win.removeEventListener("blur",end,true);
+                    card._endPinResize=null;
+                };
+                card._endPinResize=end;
+                win.addEventListener("mousemove",move,true);
+                win.addEventListener("mouseup",end,true);
+                win.addEventListener("blur",end,true);
+            };
+            resize.onkeydown=function(e){
+                if(!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+                var r=card.getBoundingClientRect(),step=e.shiftKey?40:10;
+                var width=Math.max(40,r.width+((e.key==="ArrowLeft"||e.key==="ArrowUp")?-step:step));
+                card._pinRestore=null;
+                PVI.resizePinnedCard(card,width,width*r.height/Math.max(1,r.width));
+                e.stopImmediatePropagation();e.preventDefault();
+            };
             if (!isVideo) image.addEventListener("error",function () { PVI.removePinnedCard(card); },{once:true});
             if (!isVideo) {image.src = src; image.alt = "Pinned image";}
             image.draggable = false;
@@ -2767,7 +2813,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 if (
                     e.button !== 0 ||
                     (isVideo && e.target===image && !e.altKey) ||
-                    e.target === close ||
+                    e.target === close || e.target === resize ||
                     e.target === launcher || launcher.contains(e.target) ||
                     (e.target.closest &&
                         e.target.closest(".imagus-pinned-card-controls"))
@@ -2776,6 +2822,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 }
 
                 var startRect = card.getBoundingClientRect();
+                if (card._endPinResize) card._endPinResize();
                 if (card._endPinDrag) card._endPinDrag();
                 card._pinRestore = null;
                 drag = {
@@ -2815,6 +2862,7 @@ function colorWithAlpha(value, alpha, fallback) {
             card.appendChild(close);
             card.appendChild(launcher);
             card.appendChild(toolbar);
+            card.appendChild(resize);
             doc.documentElement.appendChild(card);
             if (isVideo) PVI.detachPinnedVideo(card,image);
             PVI.resizePinnedCard(card, rect.width, rect.height);
