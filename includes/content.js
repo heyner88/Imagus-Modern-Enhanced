@@ -1592,7 +1592,6 @@ function colorWithAlpha(value, alpha, fallback) {
                     node.style.setProperty("object-fit","contain","important");
                 } else if (node.classList.contains("vjs-control-bar")) {
                     node.style.setProperty("width","100%","important");
-                    node.style.setProperty("display","flex","important");
                     node.style.setProperty("flex-wrap","nowrap","important");
                     node.style.setProperty("overflow-x","auto","important");
                 } else {
@@ -2143,6 +2142,7 @@ function colorWithAlpha(value, alpha, fallback) {
             actionToggle.onclick = function (e) {
                 e.preventDefault(); e.stopPropagation();
                 PVI._toolbarPointerDown = false;
+                if (!PVI._actionsExpanded && PVI.videoInteractive()) PVI.updatePopupControls();
                 PVI.setActionsExpanded(!PVI._actionsExpanded);
             };
             actionWrap.onkeydown = function (e) {
