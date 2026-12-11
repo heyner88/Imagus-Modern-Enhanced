@@ -55,7 +55,7 @@
       "18": "icon-18.png",
       "128": "icon.png"
     },
-    "default_title": "Imagus Modern Enhanced 0.12.9 Stable\nOpen quick actions"
+    "default_title": "Imagus Modern Enhanced 0.12.10 Stable\nOpen quick actions"
   },
   "icons": {
     "18": "icon-18.png",
@@ -76,7 +76,7 @@
     "downloads",
     "history"
   ],
-  "version": "0.12.9",
+  "version": "0.12.10",
   "browser_specific_settings": {
     "gecko": {
       "id": "imagus-modern-enhanced@yourdomain.com",
