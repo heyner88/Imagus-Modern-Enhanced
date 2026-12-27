@@ -35,7 +35,8 @@ def package(xpi):
     rules = {
         "LocalAlbum": {"link": r"^127\.0\.0\.1:\d+/album$", "url": ":''",
                        "res": ":\nreturn [[location.origin+'/first.png','One'],[location.origin+'/second.png','Two']]"},
-        "LocalVideo": {"link": r"^127\.0\.0\.1:\d+/clip\.webm$", "to": "http://"to": "$&""},
+        "LocalVideo": {"link": r"^127\.0\.0\.1:\d+/clip\.webm$", "url": ":''",
+                       "res": ":\nreturn location.origin+'/clip.webm'"},
     }
     with zipfile.ZipFile(xpi, "w") as archive:
         archive.writestr("manifest.json", json.dumps(manifest))
