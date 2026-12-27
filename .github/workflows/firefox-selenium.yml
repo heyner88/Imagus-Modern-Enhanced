@@ -1,0 +1,44 @@
+name: Firefox Selenium baseline
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firefox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          firefox --version
+          geckodriver --version
+          python -m pip install selenium==4.34.2 Pillow==11.3.0
+      - run: python tests/firefox_selenium.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firefox-results
+          path: firefox-results/
+          retention-days: 14
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node tools/verify-release.js
+      - if: always()
+        run: node --test tests/*.test.js
