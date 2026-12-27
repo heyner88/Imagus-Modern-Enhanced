@@ -1,9 +1,6 @@
 name: Full performance qualification
 on:
   workflow_dispatch:
-  push:
-    branches: [release/firefox-0.13]
-    paths: [.github/workflows/full-performance-qualification.yml]
 permissions:
   contents: read
 jobs:
