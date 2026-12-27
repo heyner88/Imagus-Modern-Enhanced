@@ -3,6 +3,7 @@ import functools
 import http.server
 import json
 import pathlib
+import queue
 import tempfile
 import threading
 import time
@@ -12,7 +13,7 @@ from selenium import webdriver
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.support.ui import Select, WebDriverWait
+from selenium.webdriver.support.ui import WebDriverWait
 
 Path = pathlib.Path
 out = Path("firefox-results")
@@ -20,6 +21,27 @@ out.mkdir(exist_ok=True)
 manifest = json.loads(Path("manifest.json").read_text())
 options = webdriver.FirefoxOptions()
 options.add_argument("-headless")
+
+commands = queue.Queue()
+responses = queue.Queue()
+
+
+class Fixture(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/next":
+            return super().do_GET()
+        command = commands.get(timeout=90)
+        self.send_response(200)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(json.dumps(command).encode())
+
+    def do_POST(self):
+        assert self.path == "/result"
+        responses.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(204)
+        self.end_headers()
+
 
 with tempfile.TemporaryDirectory() as tmp:
     site = Path(tmp) / "site"
@@ -32,6 +54,8 @@ with tempfile.TemporaryDirectory() as tmp:
     from PIL import Image
     Image.new("RGB", (800, 600), "#2255aa").save(site / "large.png")
     xpi = Path(tmp) / "imagus.xpi"
+    handler = functools.partial(Fixture, directory=str(site))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     with zipfile.ZipFile(xpi, "w") as archive:
         for folder in ["_locales", "includes", "js", "css"]:
             for file in Path(folder).rglob("*"):
@@ -41,14 +65,17 @@ with tempfile.TemporaryDirectory() as tmp:
                         browser.tabs.create({active:false,
                             url:browser.runtime.getURL("options.html#appearance")});
                     """)
+                elif file.as_posix() == "js/options.js":
+                    probe = Path("tests/firefox_profiles.js").read_text()
+                    archive.writestr(file.as_posix(), file.read_text() + "\n" +
+                                     probe.replace("PORT_NUMBER", str(server.server_port)))
                 elif file.is_file():
                     archive.write(file)
         for pattern in ["*.html", "*.png", "*.jsn", "manifest.json", "info.json"]:
             for file in Path(".").glob(pattern):
                 archive.write(file)
 
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+    with server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         driver = webdriver.Firefox(options=options)
         try:
@@ -86,33 +113,17 @@ with tempfile.TemporaryDirectory() as tmp:
                 ActionChains(driver).move_to_element(away).perform()
                 wait.until_not(preview, "Preview stayed open after pointer exit")
             fixture = driver.current_url
-            fixture_tab = driver.current_window_handle
-
-            def field(name):
-                return driver.find_element(By.ID, name)
-
-            def open_settings(expected):
-                wait.until(lambda d: len(d.window_handles) >= 2)
-                for handle in driver.window_handles:
-                    if handle != fixture_tab:
-                        driver.switch_to.window(handle)
-                        if "options.html" in driver.current_url:
-                            break
-                print("Options page:", driver.title, flush=True)
-                wait.until(lambda d: field("popup_profile").is_displayed() and
-                           field("popup_profile").get_attribute("value") == expected,
-                           "Expected profile " + expected)
-
-            def save_profile():
-                field("save_button").click()
-                time.sleep(0.6)
-                driver.refresh()
+            def profile(expected, choose=None):
+                commands.put(choose or "read")
+                actual = responses.get(timeout=25)
+                print("SETTINGS", actual, flush=True)
+                assert actual["profile"] == expected, actual
+                return actual
 
             def check_popup(ms):
-                driver.switch_to.window(fixture_tab)
                 driver.get(fixture)
                 time.sleep(0.4)
-                ActionChains(driver).move_to_element(field("thumb")).perform()
+                ActionChains(driver).move_to_element(driver.find_element(By.ID, "thumb")).perform()
                 wait.until(preview)
                 effects = driver.execute_script("""
                     const popup = [...document.images].find(i => i.id !== 'thumb' &&
@@ -128,33 +139,21 @@ with tempfile.TemporaryDirectory() as tmp:
                 ActionChains(driver).move_to_element(driver.find_element(By.TAG_NAME, "button")).perform()
                 wait.until_not(preview)
 
-            open_settings("balanced")
-            assert field("hz_popupEffectDuration").get_attribute("value") == "80"
-            field("popup_profile").location_once_scrolled_into_view
-            driver.save_screenshot(str(out / "profiles.png"))
+            assert profile("balanced")["duration"] == 80
             for name, duration in [("quality", 160), ("performance", 0), ("balanced", 80)]:
-                Select(field("popup_profile")).select_by_value(name)
-                save_profile()
-                open_settings(name)
-                for suffix in ["Enabled", "Fade", "Scale"]:
-                    assert field("hz_popupEffect" + suffix).is_selected() == bool(duration)
+                actual = profile(name, name)
+                assert actual["flags"] == [bool(duration)] * 3
                 check_popup(duration)
-                open_settings(name)
-            duration = field("hz_popupEffectDuration")
-            duration.send_keys(Keys.CONTROL, "a", Keys.NULL, "235", Keys.TAB)
-            assert field("popup_profile").get_attribute("value") == "custom"
-            save_profile()
-            open_settings("custom")
-            assert field("hz_popupEffectDuration").get_attribute("value") == "235"
-            # Exercise an in-place extension update in the temporary Firefox profile.
-            driver.close()
-            driver.switch_to.window(fixture_tab)
+            assert profile("custom", "custom")["duration"] == 235
+            commands.put("stop")
+            time.sleep(0.5)
+            # Reload the same ID over the saved settings, with no new profile key.
             driver.install_addon(str(xpi), temporary=True)
             time.sleep(2)
-            open_settings("custom")
-            assert field("hz_popupEffectDuration").get_attribute("value") == "235"
+            assert profile("custom")["duration"] == 235
+            commands.put("stop")
             check_popup(235)
-            print("PASS: three presets and custom duration survived reload and update")
+            print("PASS: all presets persisted and custom duration survived an update")
             report["passed"] = True
         finally:
             try:
