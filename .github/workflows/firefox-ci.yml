@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -22,8 +24,14 @@ jobs:
       - name: Package tracked extension files
         run: |
           mkdir -p dist
-          git archive --format=zip --output=dist/imagus-firefox.zip HEAD -- . ':!.github' ':!ci'
+          # Keep development tools and test fixtures out of the AMO upload.
+          git archive --format=zip --output=dist/imagus-firefox.zip HEAD -- \
+            _locales css includes js background.html managed-player.html options.html popup.html \
+            manifest.json defaults.jsn defaultsbackup.jsn sieve.jsn locales.jsn info.json \
+            disabled.png icon-18.png icon.png
           unzip -t dist/imagus-firefox.zip
+      - name: Validate the distribution ZIP with Mozilla Add-ons Linter
+        run: npm exec --yes --ignore-scripts --package=addons-linter@10.18.0 -- addons-linter dist/imagus-firefox.zip
       - uses: actions/upload-artifact@v4
         with:
           name: firefox-candidate-${{ github.sha }}
