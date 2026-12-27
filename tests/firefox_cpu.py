@@ -21,7 +21,15 @@ from selenium.webdriver.common.by import By
 
 BASE = "3bb3eb1521445beefbe459e4efd9239f8d84b78a"
 # Rotate order to distribute startup and host load effects.
-MODES = ["before", "current", "plain", "no_effects"]
+OVERRIDES = {
+    "no_effects": {"popupEffectEnabled": False},
+    "fade_only": {"popupEffectScale": False},
+    "scale_only": {"popupEffectFade": False},
+    "short": {"popupEffectDuration": 80},
+}
+EFFECTS = os.getenv("PROFILE", "effects") == "effects"
+MODES = (["current", "fade_only", "scale_only", "short"] if EFFECTS
+         else ["before", "current", "plain", "no_effects"])
 offset = int(os.environ["ORDER"])
 results = []
 
@@ -39,9 +47,9 @@ def build(tmp, mode):
                                       {"_locales", "includes", "js", "css"}):
                 continue
             content = src.read(name)
-            if mode == "no_effects" and name == "defaults.jsn":
+            if mode in OVERRIDES and name == "defaults.jsn":
                 settings = json.loads(content)
-                settings["hz"]["popupEffectEnabled"] = False
+                settings["hz"].update(OVERRIDES[mode])
                 content = json.dumps(settings)
             dst.writestr(name, content)
     return xpi
