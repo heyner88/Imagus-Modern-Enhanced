@@ -1,0 +1,41 @@
+name: Firefox CPU comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [perf/firefox-cpu-comparison]
+    paths:
+      - tests/firefox_cpu.py
+      - .github/workflows/firefox-cpu.yml
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          firefox --version
+          geckodriver --version
+          python -m pip install selenium==4.34.2 Pillow==11.3.0 psutil==7.0.0
+      - run: python tests/firefox_cpu.py
+        env:
+          ORDER: ${{ matrix.order }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cpu-${{ matrix.order }}
+          path: cpu.json
+          retention-days: 14
