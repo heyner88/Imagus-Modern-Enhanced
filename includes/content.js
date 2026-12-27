@@ -97,6 +97,29 @@ function parseJSONSetting(value, fallback) {
     }
 }
 
+function requestMediaDownload(msg) {
+    // Keep the resolver listener intact while Firefox starts this download.
+    chrome.runtime.sendMessage(msg, function (started) {
+        if (!chrome.runtime.lastError && started === true) return;
+        var notice = requestMediaDownload.notice;
+        if (!notice || !notice.isConnected) {
+            notice = document.createElement("div");
+            notice.setAttribute("role", "alert");
+            notice.style.cssText = "position:fixed;bottom:16px;left:16px;z-index:2147483647;" +
+                "background:#202c3d;color:white;padding:10px 14px;border-radius:6px;" +
+                "font:14px sans-serif;pointer-events:none";
+            notice.textContent = app.name + " could not start the download. Check download permission and settings.";
+            document.documentElement.appendChild(notice);
+            requestMediaDownload.notice = notice;
+        }
+        clearTimeout(requestMediaDownload.timer);
+        requestMediaDownload.timer = setTimeout(function () {
+            notice.remove();
+            requestMediaDownload.notice = null;
+        }, 5000);
+    });
+}
+
 function sanitizeDownloadPart(value) {
     return String(value || "")
         .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
@@ -2718,13 +2741,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 msg.path = cfg.hz.save;
             }
 
-            Port.listen(function (response) {
-                Port.listen(PVI.onMessage);
-                if (!response) {
-                    console.warn(app.name + " could not start the download.");
-                }
-            });
-            Port.send(msg);
+            requestMediaDownload(msg);
         },
         // Pinning policy is evaluated on demand: readiness, source and overlays
         // can change between hover and the user's pin gesture.
@@ -3161,11 +3178,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (templateFilename) msg.filename = templateFilename;
             if (cfg.hz.save) msg.path = cfg.hz.save;
 
-            Port.listen(function (response) {
-                Port.listen(PVI.onMessage);
-                if (!response) console.warn(app.name + " could not start the download.");
-            });
-            Port.send(msg);
+            requestMediaDownload(msg);
         },
         createCAP: function () {
             if (PVI.CAP) {
@@ -6510,14 +6523,7 @@ function colorWithAlpha(value, alpha, fallback) {
                                     )
                                 );
                                 if (cfg.hz.save) msg.path = cfg.hz.save;
-                                Port.listen(function (x) {
-                                    Port.listen(PVI.onMessage);
-                                    if (!x)
-                                        console.warn(
-                                            "Imagus Mod doesn't have the permission to download, please turn it on. Ignore this message if you're doing something else with this hotkey."
-                                        );
-                                });
-                                Port.send(msg);
+                                requestMediaDownload(msg);
                             } else if (PVI.HLP.download !== void 0) {
                                 PVI.HLP.href = PVI.CNT.src;
                                 PVI.HLP.download = "";

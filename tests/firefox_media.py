@@ -151,6 +151,7 @@ def download(data):
         return [p for p in downloads.glob("*.png") if p.read_bytes() == expected]
     wait.until(lambda d: len(complete_images()) == 7, "Incomplete burst of six saves")
     data["burst_saved"] = len(complete_images()) - 1
+    assert not driver.find_elements(By.CSS_SELECTOR, '[role="alert"]'), "False start error"
 
 
 with tempfile.TemporaryDirectory() as tmp:

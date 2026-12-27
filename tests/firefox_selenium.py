@@ -11,6 +11,7 @@ import zipfile
 from selenium import webdriver
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 
 Path = pathlib.Path
@@ -69,6 +70,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 ActionChains(driver).move_to_element(thumb).perform()
                 wait.until(preview, "No enlarged image after hover")
                 report["hover_ms"].append(round((time.monotonic() - start) * 1000))
+                if n == 0:
+                    # The stock manifest has no download grant in this profile.
+                    ActionChains(driver).key_down(Keys.CONTROL).send_keys("s").key_up(Keys.CONTROL).perform()
+                    wait.until(lambda d: "could not start the download" in
+                               d.find_element(By.CSS_SELECTOR, '[role="alert"]').text)
+                    print("PASS: denied download reported before next hover")
                 driver.save_screenshot(str(out / f"preview-{n}.png"))
                 ActionChains(driver).move_to_element(away).perform()
                 wait.until_not(preview, "Preview stayed open after pointer exit")

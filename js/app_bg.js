@@ -197,19 +197,27 @@ var pumpSaveURIQueue = function () {
     // Limit concurrent starts. Firefox manages the transfers once accepted.
     while (saveURIActive < saveURIQueueMax && saveURIQueue.length) {
         saveURIActive++;
-        performSaveURI(saveURIQueue.shift(), function () {
-            saveURIActive--;
-            pumpSaveURIQueue();
-        });
+        startQueuedDownload(saveURIQueue.shift());
     }
 };
 
-window.saveURI = function (details) {
-    if (!details || !details.url) return;
+function startQueuedDownload(item) {
+    performSaveURI(item.details, function (started) {
+        saveURIActive--;
+        pumpSaveURIQueue();
+        if (item.reply) item.reply(started);
+    });
+}
+
+window.saveURI = function (details, reply) {
+    if (!details || !details.url) {
+        if (reply) reply(false);
+        return;
+    }
     if (details.queueLimit) {
         saveURIQueueMax = Math.max(1, Math.min(10, Math.floor(Number(details.queueLimit)) || 3));
     }
-    saveURIQueue.push(details);
+    saveURIQueue.push({details: details, reply: reply});
     pumpSaveURIQueue();
 };
 

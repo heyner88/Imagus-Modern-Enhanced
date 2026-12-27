@@ -54,3 +54,13 @@ test("queue preserves pending items, respects parallel start limit and recovers 
     assert.deepEqual(starts, [0,1,2,3,4,5,8].map(n => n+".png"));
     assert.equal(ctx.saveURIActive, 0);
 });
+
+test("report start failures to the right request and keep the queue usable", async () => {
+    const ctx = setup(async options => {
+        if (options.url.endsWith("bad.png")) throw new Error("rejected");
+        return 41;
+    });
+    const send = name => new Promise(resolve => ctx.window.saveURI(
+        {...item(name), queueLimit: 1}, resolve));
+    assert.deepEqual(await Promise.all([send("bad.png"), send("ok.png")]), [false, true]);
+});
