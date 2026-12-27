@@ -33,7 +33,7 @@ def package(xpi):
     manifest["permissions"].append("downloads")
     report["version"] = manifest["version"]
     rules = {
-        "LocalAlbum": {"link": r"^127\.0\.0\.1:\d+/album$", "url": ":''",
+        "LocalAlbum": {"link": r"^(127\.0\.0\.1:\d+/album)$", "url": "http://$1",
                        "res": ":\nreturn [[location.origin+'/first.png','One'],[location.origin+'/second.png','Two']]"},
         "LocalVideo": {"link": r"^127\.0\.0\.1:\d+/clip\.webm$", "url": ":''",
                        "res": ":\nreturn location.origin+'/clip.webm'"},
@@ -52,6 +52,7 @@ def package(xpi):
 
 
 def fixtures(site):
+    (site / "album").write_text("Local gallery")
     for name, color in [("first", "blue"), ("second", "orange")]:
         Image.new("RGB", (800, 600), color).save(site / (name + ".png"))
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi",
@@ -103,6 +104,9 @@ def gallery(data):
     data["frames"] = []
     for key, name in [(None, "first"), (Keys.ARROW_RIGHT, "second"), (Keys.ARROW_LEFT, "first")]:
         if key:
+            # Let the initial animation finish before navigating.
+            time.sleep(0.6)
+            print("Gallery before key:", driver.execute_script("return document.body.parentNode.innerText.slice(-250)"), flush=True)
             ActionChains(driver).send_keys(key).perform()
         wait.until(lambda d: visible(name), "Expected slide " + name)
         data["frames"].append(name)
