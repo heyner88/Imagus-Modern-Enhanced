@@ -1631,6 +1631,12 @@ function colorWithAlpha(value, alpha, fallback) {
         videoInteractive: function () {
             return PVI.mediaCapabilities().interactiveVideo;
         },
+        // No player hit testing before the viewer or its gallery controls are visible.
+        pointerCapabilities: function () {
+            if (PVI.state !== 4 && PVI.state !== 3) return null;
+            var capabilities = PVI.mediaCapabilities();
+            return PVI.galleryInteractive(capabilities) ? capabilities : null;
+        },
         galleryInteractive: function (capabilities) {
             if ((capabilities || PVI.mediaCapabilities()).interactiveVideo) return true;
             return !!(cfg.hz.popupLayout && cfg.hz.popupLayout !== "minimal" && PVI.CTL && (PVI.state === 4 || (PVI.state === 3 && PVI.CTL.parentNode === doc.documentElement && PVI.galleryState())));
@@ -6129,6 +6135,7 @@ function colorWithAlpha(value, alpha, fallback) {
             } else {
                 win.removeEventListener("mousemove", PVI._throttled_m_move, true);
                 PVI._throttled_m_move.cancel();
+                PVI.cancelMoveFrame();
             }
 
             if (PVI.state < 3 || PVI.LDR_msg || PVI.state === null) {
@@ -6243,6 +6250,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.node = null;
             clearTimeout(PVI.timers.delayed_loader);
             var pendingResolver = preserveResolver && PVI.timers.resolver;
+            PVI.cancelMoveFrame();
             // Clear all timers to prevent memory leaks
             for (var t in PVI.timers) {
                 if (PVI.timers[t] && !(preserveResolver && t === "resolver")) {
@@ -7191,8 +7199,8 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             if (e.target) {
-                var capabilities=PVI.mediaCapabilities();
-                if (PVI.galleryInteractive(capabilities) &&
+                var capabilities=PVI.pointerCapabilities();
+                if (capabilities &&
                     (PVI.DIV.contains(e.target) || (PVI.CTL && PVI.CTL.contains(e.target)) ||
                     PVI.galleryContainsPoint(e.clientX,e.clientY,capabilities))) return;
             }
@@ -7543,8 +7551,8 @@ function colorWithAlpha(value, alpha, fallback) {
 
             if (e && e.target && PVI.CTL && PVI.CTL.contains(e.target)) return;
             if (!PVI.pinned && !PVI.fullZm && e && e.target) {
-                var capabilities=PVI.mediaCapabilities();
-                if (PVI.galleryInteractive(capabilities)) {
+                var capabilities=PVI.pointerCapabilities();
+                if (capabilities) {
                     if (PVI.DIV.contains(e.target) ||
                         PVI.galleryContainsPoint(e.clientX,e.clientY,capabilities)) return;
                     PVI.m_over({relatedTarget:PVI.TRG,clientX:e.clientX,clientY:e.clientY});
@@ -7730,6 +7738,13 @@ function colorWithAlpha(value, alpha, fallback) {
                     cfg.hz.placement > 3)
             ) {
                 PVI.timers.m_move = win.requestAnimationFrame(PVI.m_move_show);
+            }
+        },
+        cancelMoveFrame: function () {
+            // Animation frame handles are not timeout IDs.
+            if (PVI.timers.m_move != null) {
+                win.cancelAnimationFrame(PVI.timers.m_move);
+                PVI.timers.m_move = null;
             }
         },
         m_move_show: function () {

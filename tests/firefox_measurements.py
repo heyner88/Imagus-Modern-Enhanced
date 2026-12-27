@@ -41,23 +41,7 @@ def package(path, grant):
         archive.writestr("manifest.json", json.dumps(manifest))
         for folder in ["_locales", "includes", "js", "css"]:
             for file in Path(folder).rglob("*"):
-                if not grant and file.as_posix() == "includes/content.js":
-                    # Record only status, error code and size count in the disposable XPI.
-                    marker = "this.onloadend = null;"
-                    source = file.read_text()
-                    assert source.count(marker) == 1
-                    archive.writestr(file.as_posix(), source.replace(marker, marker + """
-                        if (location.hostname === 'www.flickr.com') {
-                            let info = {http:this.status};
-                            try {
-                                let payload = JSON.parse(this.responseText);
-                                info.code = payload.code;
-                                info.sizes = payload.sizes?.size?.length;
-                            } catch (_) {}
-                            document.documentElement.dataset.testResolver = JSON.stringify(info);
-                        }
-                    """))
-                elif file.is_file():
+                if file.is_file():
                     archive.write(file)
         for pattern in ["*.html", "*.png", "*.jsn", "info.json"]:
             for file in Path(".").glob(pattern):
@@ -216,7 +200,6 @@ def live(driver, name, url):
             time.sleep(0.7)
             if name == "Flickr":
                 data.setdefault("tiles", []).append(driver.execute_script("""
-                    delete document.documentElement.dataset.testResolver;
                     const t=arguments[0], b=t.getBoundingClientRect();
                     const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
                     return {photo:/^\\/photos\\/[^/]+\\/\\d+/.test(t.pathname),
@@ -244,7 +227,7 @@ def live(driver, name, url):
                         const images=[...document.images].filter(i =>
                             getComputedStyle(i.parentElement).position==='fixed' &&
                             getComputedStyle(i.parentElement).zIndex==='2147483647');
-                        return {resolver:document.documentElement.dataset.testResolver,
+                        return {
                             rendered:images.map(i=>[i.naturalWidth, i.getBoundingClientRect().width])};
                     """))
     except WebDriverException as exc:
