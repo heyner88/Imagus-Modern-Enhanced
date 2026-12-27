@@ -26,7 +26,7 @@ out.mkdir(exist_ok=True)
 report = {"commit": os.getenv("GITHUB_SHA"), "cases": {}}
 
 
-def package(xpi):
+def package(xpi, native=False):
     # Only the disposable test XPI grants downloads and supplies loopback rules.
     manifest = json.loads(Path("manifest.json").read_text())
     manifest["optional_permissions"].remove("downloads")
@@ -47,7 +47,11 @@ def package(xpi):
                     archive.write(file)
         for pattern in ["*.html", "*.png", "*.jsn", "info.json"]:
             for file in Path(".").glob(pattern):
-                if file.name != "sieve.jsn":
+                if native and file.name == "defaults.jsn":
+                    defaults = json.loads(file.read_text())
+                    defaults["hz"]["downloadTemplate"] = ""
+                    archive.writestr(file.name, json.dumps(defaults))
+                elif file.name != "sieve.jsn":
                     archive.write(file)
 
 
@@ -177,6 +181,26 @@ with tempfile.TemporaryDirectory() as tmp:
                     (out / (name + "-failure.html")).write_text(driver.page_source)
                 print(name, data, flush=True)
                 (out / "media.json").write_text(json.dumps(report, indent=2))
+        # Exercise Firefox naming without a template in a clean profile.
+        package(xpi, native=True)
+        (site / "other.txt").write_text("independent download")
+        (site / "native.html").write_text(
+            '<a href="/second.png" style="display:block;width:100px;height:80px">Image</a>'
+            '<a id="other" href="/other.txt" download>Other</a>')
+        with webdriver.Firefox(options=options, service=webdriver.FirefoxService(
+                executable_path=shutil.which("geckodriver"))) as driver:
+            driver.install_addon(str(xpi), temporary=True)
+            wait = WebDriverWait(driver, 10)
+            time.sleep(2)
+            hover("native")
+            wait.until(lambda d: visible("second"))
+            ActionChains(driver).key_down(Keys.CONTROL).send_keys("s").key_up(Keys.CONTROL).perform()
+            driver.execute_script("document.getElementById('other').click()")
+            for filename in ["second.png", "other.txt"]:
+                target = downloads / filename
+                wait.until(lambda d: target.exists() and target.read_bytes() == (site / filename).read_bytes(),
+                           "Missing or changed download: " + filename)
+            print("PASS: native image and independent text download", flush=True)
         server.shutdown()
 if not all(case["passed"] for case in report["cases"].values()):
     raise SystemExit(1)

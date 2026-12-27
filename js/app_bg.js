@@ -166,9 +166,17 @@ var performSaveURI = function (details, done) {
         options.incognito = details.isPrivate;
     }
 
-    var listener = function (dl) {
-        chrome.downloads.onCreated.removeListener(listener);
-        if (!dl.filename.includes(".") || !dl.filename.match(ext)) {
+    // A global onCreated event may belong to another tab or extension.
+    // Leave native naming to Firefox unless a subfolder needs an explicit name.
+    var filename = details.filename;
+    if (!filename && path) {
+        filename = new URL(url).pathname.split("/").pop() || "download";
+        try { filename = decodeURIComponent(filename); } catch (_) {}
+        filename = filename.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[. ]+$/, "") || "download";
+    }
+
+    if (filename) {
+        if (!filename.includes(".") || !filename.match(ext)) {
             ext = url.match(ext);
             (async function () {
                 if (!ext) {
@@ -184,59 +192,14 @@ var performSaveURI = function (details, done) {
                         });
                 }
                 if (!ext) ext = details.ext;
-                options.filename =
-                    path +
-                    dl.filename.match(/([^\/\\\.]+)(?:\..*)?$/)[1] +
-                    "." +
-                    ext;
-
-                await chrome.downloads.cancel(dl.id);
-                try {
-                    chrome.downloads.removeFile(dl.id);
-                } catch (e) {}
-                await chrome.downloads.erase({ id: dl.id });
-                setTimeout(function () {
-                    startDownload(options);
-                }, 500);
-            })();
-        } else if (path) {
-            chrome.downloads.cancel(dl.id);
-            chrome.downloads.erase({ id: dl.id });
-
-            options.filename = path + dl.filename.match(/([^\/\\]+)$/)[1];
-
-            setTimeout(function () {
-                startDownload(options);
-            }, 500);
-        }
-    };
-
-    if (details.filename) {
-        if (!details.filename.includes(".") || !details.filename.match(ext)) {
-            ext = url.match(ext);
-            (async function () {
-                if (!ext) {
-                    await fetch(url, {
-                        method: "HEAD",
-                    })
-                        .then((response) => response.headers.get("Content-Type"))
-                        .then((x) => {
-                            ext = mimetoext[x];
-                        })
-                        .catch(function () {
-                            ext = details.ext;
-                        });
-                }
-                if (!ext) ext = details.ext;
-                options.filename = path + details.filename + "." + ext;
+                options.filename = path + filename + "." + ext;
                 startDownload(options);
             })();
         } else {
-            options.filename = path + details.filename;
+            options.filename = path + filename;
             startDownload(options);
         }
     } else {
-        chrome.downloads.onCreated.addListener(listener);
         startDownload(options);
     }
 };
