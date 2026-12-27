@@ -142,6 +142,15 @@ def download(data):
                        "No complete download with matching PNG bytes")
     data.update(filename=saved.name, bytes=len(expected), extension_matches=saved.suffix.lower()==".png")
     assert saved.name == "first.png", "PNG saved as " + saved.name
+    # Send more requests than the default start limit without waiting between saves.
+    keys = ActionChains(driver).key_down(Keys.CONTROL)
+    for _ in range(6):
+        keys.send_keys("s")
+    keys.key_up(Keys.CONTROL).perform()
+    def complete_images():
+        return [p for p in downloads.glob("*.png") if p.read_bytes() == expected]
+    wait.until(lambda d: len(complete_images()) == 7, "Incomplete burst of six saves")
+    data["burst_saved"] = len(complete_images()) - 1
 
 
 with tempfile.TemporaryDirectory() as tmp:

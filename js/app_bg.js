@@ -114,32 +114,16 @@ var to_fromHistory =
     };
 
 var performSaveURI = function (details, done) {
-    if (!details || !details.url) {
-        if (typeof done === "function") done();
-        return;
-    }
+    // Always release the slot, including invalid settings and rejected API calls.
+    return startSaveURI(details).then(function () {
+        if (done) done(true);
+    }, function (error) {
+        console.warn("Imagus: download start failed", error.name);
+        if (done) done(false);
+    });
+};
 
-    var completed = false;
-    var finish = function () {
-        if (completed) return;
-        completed = true;
-        if (typeof done === "function") done();
-    };
-    var startDownload = function (downloadOptions) {
-        try {
-            var request = browser.downloads.download(downloadOptions);
-            if (request && typeof request.then === "function") {
-                request.then(finish, finish);
-            } else {
-                finish();
-            }
-            return request;
-        } catch (ex) {
-            finish();
-            throw ex;
-        }
-    };
-
+var startSaveURI = async function (details) {
     var url = details.url;
     var path = details.path;
     if (path) {
@@ -174,8 +158,7 @@ var performSaveURI = function (details, done) {
     }
 
     if (!filename) {
-        startDownload(options);
-        return;
+        return browser.downloads.download(options);
     }
 
     var mapping = JSON.parse(details.mimetoext || "{}") || {};
@@ -188,67 +171,48 @@ var performSaveURI = function (details, done) {
     }
     var template = filename.includes("{extension}");
     var existing = suffix(filename);
-    function save(extension) {
-        var ext = [extension, details.ext, "bin"].find(function (value) {
-            return typeof value === "string" && /^[a-z0-9]+$/i.test(value);
-        }).toLowerCase();
-        options.filename = path + (template ? filename.replace(/\{extension\}/g, ext)
-            : existing ? filename : filename + "." + ext);
-        startDownload(options);
-    }
     var source = new URL(url);
-    var detected = suffix(source.pathname);
-    if (existing || detected || !/^https?:$/.test(source.protocol)) {
-        save(detected || existing);
-        return;
-    }
-    // Extensionless endpoints may include parameters in their Content-Type.
-    fetch(url, {method: "HEAD", signal: AbortSignal.timeout(8000)})
-        .then(function (response) {
+    var extension = suffix(source.pathname) || existing;
+    if (!extension && /^https?:$/.test(source.protocol)) {
+        try {
+            var response = await fetch(url, {method: "HEAD", signal: AbortSignal.timeout(8000)});
             var type = response.headers.get("Content-Type") || "";
-            return response.ok && mapping[type.split(";")[0].trim().toLowerCase()];
-        })
-        .then(save, function () { save(details.ext); });
+            extension = response.ok && mapping[type.split(";")[0].trim().toLowerCase()];
+        } catch (_) {
+            // HEAD may be unsupported. The configured fallback still applies.
+        }
+    }
+    var ext = [extension, details.ext, "bin"].find(function (value) {
+        return typeof value === "string" && /^[a-z0-9]+$/i.test(value);
+    }).toLowerCase();
+    options.filename = path + (template ? filename.replace(/\{extension\}/g, ext)
+        : existing ? filename : filename + "." + ext);
+    return browser.downloads.download(options);
 };
 
 var saveURIQueue = [];
-var saveURIActive = false;
+var saveURIActive = 0;
 var saveURIQueueMax = 3;
 var pumpSaveURIQueue = function () {
-    if (saveURIActive || !saveURIQueue.length) {
-        return;
+    // Limit concurrent starts. Firefox manages the transfers once accepted.
+    while (saveURIActive < saveURIQueueMax && saveURIQueue.length) {
+        saveURIActive++;
+        performSaveURI(saveURIQueue.shift(), function () {
+            saveURIActive--;
+            pumpSaveURIQueue();
+        });
     }
-
-    saveURIActive = true;
-    var item = saveURIQueue.shift();
-    performSaveURI(item.details, function () {
-        saveURIActive = false;
-        pumpSaveURIQueue();
-    });
 };
 
 window.saveURI = function (details) {
-    if (!details || !details.url) {
-        return;
-    }
-
+    if (!details || !details.url) return;
     if (details.queueLimit) {
-        saveURIQueueMax = Math.max(
-            1,
-            Math.min(10, Number(details.queueLimit) || saveURIQueueMax)
-        );
-        if (saveURIQueue.length >= saveURIQueueMax) {
-            saveURIQueue.shift();
-        }
-        saveURIQueue.push({ details: details });
-        pumpSaveURIQueue();
-        return;
+        saveURIQueueMax = Math.max(1, Math.min(10, Math.floor(Number(details.queueLimit)) || 3));
     }
-
-    performSaveURI(details);
+    saveURIQueue.push(details);
+    pumpSaveURIQueue();
 };
 
- 
 // Gallery batches use a separate bounded FIFO; no silent eviction and no
 // mutation of the existing single-download queue. Dispatch is sequential.
 var gallerySaveQueue = [];

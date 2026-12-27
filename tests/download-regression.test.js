@@ -32,3 +32,25 @@ test("resolve only final suffixes or MIME types and never duplicate extensions",
     assert.deepEqual(names, ["photo.png", "a.avif", "a.bmp", "photo.webm",
         "photo.webp", "many.dots.in.title.gif", undefined]);
 });
+
+test("queue preserves pending items, respects parallel start limit and recovers after errors", async () => {
+    const starts = [], release = [];
+    const ctx = setup(options => new Promise(resolve => {
+        starts.push(options.filename);
+        release.push(resolve);
+    }));
+    function enqueue(n, extra) {
+        ctx.window.saveURI({...item(n+".png", n+".png"), queueLimit:2, ...extra});
+    }
+    for (let i=0; i<6; i++) enqueue(i);
+    assert.deepEqual(starts, ["0.png", "1.png"]);
+    enqueue(6, {priorityExt:"["});
+    enqueue(7, {mimetoext:"{"});
+    enqueue(8);
+    while (release.length) {
+        release.shift()(1);
+        await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.deepEqual(starts, [0,1,2,3,4,5,8].map(n => n+".png"));
+    assert.equal(ctx.saveURIActive, 0);
+});
