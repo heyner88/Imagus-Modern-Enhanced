@@ -141,8 +141,7 @@ def download(data):
                        and not f.name.endswith(".part") and f.read_bytes() == expected), None),
                        "No complete download with matching PNG bytes")
     data.update(filename=saved.name, bytes=len(expected), extension_matches=saved.suffix.lower()==".png")
-    if not data["extension_matches"]:
-        print("::warning::PNG downloaded as " + saved.name, flush=True)
+    assert saved.name == "first.png", "PNG saved as " + saved.name
 
 
 with tempfile.TemporaryDirectory() as tmp:

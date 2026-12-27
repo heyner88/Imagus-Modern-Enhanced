@@ -142,8 +142,6 @@ var performSaveURI = function (details, done) {
 
     var url = details.url;
     var path = details.path;
-    var mimetoext = JSON.parse(details.mimetoext);
-    var ext = new RegExp(details.priorityExt, "i");
     if (path) {
         if (path.slice(-1) != "/") path += "/";
     } else {
@@ -175,33 +173,42 @@ var performSaveURI = function (details, done) {
         filename = filename.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[. ]+$/, "") || "download";
     }
 
-    if (filename) {
-        if (!filename.includes(".") || !filename.match(ext)) {
-            ext = url.match(ext);
-            (async function () {
-                if (!ext) {
-                    await fetch(url, {
-                        method: "HEAD",
-                    })
-                        .then((response) => response.headers.get("Content-Type"))
-                        .then((x) => {
-                            ext = mimetoext[x];
-                        })
-                        .catch(function () {
-                            ext = details.ext;
-                        });
-                }
-                if (!ext) ext = details.ext;
-                options.filename = path + filename + "." + ext;
-                startDownload(options);
-            })();
-        } else {
-            options.filename = path + filename;
-            startDownload(options);
-        }
-    } else {
+    if (!filename) {
+        startDownload(options);
+        return;
+    }
+
+    var mapping = JSON.parse(details.mimetoext || "{}") || {};
+    var priority = new RegExp("^(?:" + details.priorityExt + ")$", "i");
+    var known = Object.values(mapping);
+    function suffix(name) {
+        var match = /\.([a-z0-9]+)$/i.exec(name);
+        var value = match && match[1].toLowerCase();
+        return value && (priority.test(value) || known.includes(value)) ? value : "";
+    }
+    var template = filename.includes("{extension}");
+    var existing = suffix(filename);
+    function save(extension) {
+        var ext = [extension, details.ext, "bin"].find(function (value) {
+            return typeof value === "string" && /^[a-z0-9]+$/i.test(value);
+        }).toLowerCase();
+        options.filename = path + (template ? filename.replace(/\{extension\}/g, ext)
+            : existing ? filename : filename + "." + ext);
         startDownload(options);
     }
+    var source = new URL(url);
+    var detected = suffix(source.pathname);
+    if (existing || detected || !/^https?:$/.test(source.protocol)) {
+        save(detected || existing);
+        return;
+    }
+    // Extensionless endpoints may include parameters in their Content-Type.
+    fetch(url, {method: "HEAD", signal: AbortSignal.timeout(8000)})
+        .then(function (response) {
+            var type = response.headers.get("Content-Type") || "";
+            return response.ok && mapping[type.split(";")[0].trim().toLowerCase()];
+        })
+        .then(save, function () { save(details.ext); });
 };
 
 var saveURIQueue = [];

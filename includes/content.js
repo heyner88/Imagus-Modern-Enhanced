@@ -118,8 +118,6 @@ function buildDownloadFilename(template, media, extension, index, caption) {
 
     var dot = rawName.lastIndexOf(".");
     var name = dot > 0 ? rawName.slice(0, dot) : rawName;
-    var urlExtension = dot > 0 ? rawName.slice(dot + 1) : "";
-    var ext = extension || urlExtension || "bin";
     var title = media._pinCaption !== void 0
         ? media._pinCaption
         : caption || "";
@@ -130,7 +128,8 @@ function buildDownloadFilename(template, media, extension, index, caption) {
         title: sanitizeDownloadPart(title) || sanitizeDownloadPart(name),
         site: sanitizeDownloadPart(window.location.hostname),
         index: String(index || 1),
-        extension: sanitizeDownloadPart(ext.toLowerCase()),
+        // Resolve after URL and MIME detection in the background.
+        extension: "{extension}",
     };
 
     return sanitizeDownloadPart(
@@ -1810,7 +1809,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 var caption=typeof entry[1]==="string"?entry[1]:"";
                 var filename=buildDownloadFilename(cfg.hz.downloadTemplate,{src:url},ext,index,caption) ||
                     sanitizeDownloadPart(new URL(url).pathname.split("/").pop()) || ("image-"+index+"."+ext);
-                if (!/\.[a-z0-9]{2,5}$/i.test(filename)) filename+="."+ext;
+                if (!filename.includes("{extension}") && !/\.[a-z0-9]{2,5}$/i.test(filename)) filename+="."+ext;
                 items.push({url:url,filename:filename,ext:ext,priorityExt:cfg.hz.ext,
                     mimetoext:JSON.stringify(parseJSONSetting(cfg.hz.ext2,{})),path:cfg.hz.save||""});
             });
