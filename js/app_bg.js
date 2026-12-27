@@ -114,36 +114,18 @@ var to_fromHistory =
     };
 
 var performSaveURI = function (details, done) {
-    if (!details || !details.url) {
-        if (typeof done === "function") done();
-        return;
-    }
+    // Always release the slot, including invalid settings and rejected API calls.
+    return startSaveURI(details).then(function () {
+        if (done) done(true);
+    }, function (error) {
+        console.warn("Imagus: download start failed", error.name);
+        if (done) done(false);
+    });
+};
 
-    var completed = false;
-    var finish = function () {
-        if (completed) return;
-        completed = true;
-        if (typeof done === "function") done();
-    };
-    var startDownload = function (downloadOptions) {
-        try {
-            var request = browser.downloads.download(downloadOptions);
-            if (request && typeof request.then === "function") {
-                request.then(finish, finish);
-            } else {
-                finish();
-            }
-            return request;
-        } catch (ex) {
-            finish();
-            throw ex;
-        }
-    };
-
+var startSaveURI = async function (details) {
     var url = details.url;
     var path = details.path;
-    var mimetoext = JSON.parse(details.mimetoext);
-    var ext = new RegExp(details.priorityExt, "i");
     if (path) {
         if (path.slice(-1) != "/") path += "/";
     } else {
@@ -166,119 +148,79 @@ var performSaveURI = function (details, done) {
         options.incognito = details.isPrivate;
     }
 
-    var listener = function (dl) {
-        chrome.downloads.onCreated.removeListener(listener);
-        if (!dl.filename.includes(".") || !dl.filename.match(ext)) {
-            ext = url.match(ext);
-            (async function () {
-                if (!ext) {
-                    await fetch(url, {
-                        method: "HEAD",
-                    })
-                        .then((response) => response.headers.get("Content-Type"))
-                        .then((x) => {
-                            ext = mimetoext[x];
-                        })
-                        .catch(function () {
-                            ext = details.ext;
-                        });
-                }
-                if (!ext) ext = details.ext;
-                options.filename =
-                    path +
-                    dl.filename.match(/([^\/\\\.]+)(?:\..*)?$/)[1] +
-                    "." +
-                    ext;
-
-                await chrome.downloads.cancel(dl.id);
-                try {
-                    chrome.downloads.removeFile(dl.id);
-                } catch (e) {}
-                await chrome.downloads.erase({ id: dl.id });
-                setTimeout(function () {
-                    startDownload(options);
-                }, 500);
-            })();
-        } else if (path) {
-            chrome.downloads.cancel(dl.id);
-            chrome.downloads.erase({ id: dl.id });
-
-            options.filename = path + dl.filename.match(/([^\/\\]+)$/)[1];
-
-            setTimeout(function () {
-                startDownload(options);
-            }, 500);
-        }
-    };
-
-    if (details.filename) {
-        if (!details.filename.includes(".") || !details.filename.match(ext)) {
-            ext = url.match(ext);
-            (async function () {
-                if (!ext) {
-                    await fetch(url, {
-                        method: "HEAD",
-                    })
-                        .then((response) => response.headers.get("Content-Type"))
-                        .then((x) => {
-                            ext = mimetoext[x];
-                        })
-                        .catch(function () {
-                            ext = details.ext;
-                        });
-                }
-                if (!ext) ext = details.ext;
-                options.filename = path + details.filename + "." + ext;
-                startDownload(options);
-            })();
-        } else {
-            options.filename = path + details.filename;
-            startDownload(options);
-        }
-    } else {
-        chrome.downloads.onCreated.addListener(listener);
-        startDownload(options);
+    // A global onCreated event may belong to another tab or extension.
+    // Leave native naming to Firefox unless a subfolder needs an explicit name.
+    var filename = details.filename;
+    if (!filename && path) {
+        filename = new URL(url).pathname.split("/").pop() || "download";
+        try { filename = decodeURIComponent(filename); } catch (_) {}
+        filename = filename.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[. ]+$/, "") || "download";
     }
+
+    if (!filename) {
+        return browser.downloads.download(options);
+    }
+
+    var mapping = JSON.parse(details.mimetoext || "{}") || {};
+    var priority = new RegExp("^(?:" + details.priorityExt + ")$", "i");
+    var known = Object.values(mapping);
+    function suffix(name) {
+        var match = /\.([a-z0-9]+)$/i.exec(name);
+        var value = match && match[1].toLowerCase();
+        return value && (priority.test(value) || known.includes(value)) ? value : "";
+    }
+    var template = filename.includes("{extension}");
+    var existing = suffix(filename);
+    var source = new URL(url);
+    var extension = suffix(source.pathname) || existing;
+    if (!extension && /^https?:$/.test(source.protocol)) {
+        try {
+            var response = await fetch(url, {method: "HEAD", signal: AbortSignal.timeout(8000)});
+            var type = response.headers.get("Content-Type") || "";
+            extension = response.ok && mapping[type.split(";")[0].trim().toLowerCase()];
+        } catch (_) {
+            // HEAD may be unsupported. The configured fallback still applies.
+        }
+    }
+    var ext = [extension, details.ext, "bin"].find(function (value) {
+        return typeof value === "string" && /^[a-z0-9]+$/i.test(value);
+    }).toLowerCase();
+    options.filename = path + (template ? filename.replace(/\{extension\}/g, ext)
+        : existing ? filename : filename + "." + ext);
+    return browser.downloads.download(options);
 };
 
 var saveURIQueue = [];
-var saveURIActive = false;
+var saveURIActive = 0;
 var saveURIQueueMax = 3;
 var pumpSaveURIQueue = function () {
-    if (saveURIActive || !saveURIQueue.length) {
-        return;
+    // Limit concurrent starts. Firefox manages the transfers once accepted.
+    while (saveURIActive < saveURIQueueMax && saveURIQueue.length) {
+        saveURIActive++;
+        startQueuedDownload(saveURIQueue.shift());
     }
+};
 
-    saveURIActive = true;
-    var item = saveURIQueue.shift();
-    performSaveURI(item.details, function () {
-        saveURIActive = false;
+function startQueuedDownload(item) {
+    performSaveURI(item.details, function (started) {
+        saveURIActive--;
         pumpSaveURIQueue();
+        if (item.reply) item.reply(started);
     });
-};
+}
 
-window.saveURI = function (details) {
+window.saveURI = function (details, reply) {
     if (!details || !details.url) {
+        if (reply) reply(false);
         return;
     }
-
     if (details.queueLimit) {
-        saveURIQueueMax = Math.max(
-            1,
-            Math.min(10, Number(details.queueLimit) || saveURIQueueMax)
-        );
-        if (saveURIQueue.length >= saveURIQueueMax) {
-            saveURIQueue.shift();
-        }
-        saveURIQueue.push({ details: details });
-        pumpSaveURIQueue();
-        return;
+        saveURIQueueMax = Math.max(1, Math.min(10, Math.floor(Number(details.queueLimit)) || 3));
     }
-
-    performSaveURI(details);
+    saveURIQueue.push({details: details, reply: reply});
+    pumpSaveURIQueue();
 };
 
- 
 // Gallery batches use a separate bounded FIFO; no silent eviction and no
 // mutation of the existing single-download queue. Dispatch is sequential.
 var gallerySaveQueue = [];

@@ -97,6 +97,29 @@ function parseJSONSetting(value, fallback) {
     }
 }
 
+function requestMediaDownload(msg) {
+    // Keep the resolver listener intact while Firefox starts this download.
+    chrome.runtime.sendMessage(msg, function (started) {
+        if (!chrome.runtime.lastError && started === true) return;
+        var notice = requestMediaDownload.notice;
+        if (!notice || !notice.isConnected) {
+            notice = document.createElement("div");
+            notice.setAttribute("role", "alert");
+            notice.style.cssText = "position:fixed;bottom:16px;left:16px;z-index:2147483647;" +
+                "background:#202c3d;color:white;padding:10px 14px;border-radius:6px;" +
+                "font:14px sans-serif;pointer-events:none";
+            notice.textContent = app.name + " could not start the download. Check download permission and settings.";
+            document.documentElement.appendChild(notice);
+            requestMediaDownload.notice = notice;
+        }
+        clearTimeout(requestMediaDownload.timer);
+        requestMediaDownload.timer = setTimeout(function () {
+            notice.remove();
+            requestMediaDownload.notice = null;
+        }, 5000);
+    });
+}
+
 function sanitizeDownloadPart(value) {
     return String(value || "")
         .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
@@ -118,8 +141,6 @@ function buildDownloadFilename(template, media, extension, index, caption) {
 
     var dot = rawName.lastIndexOf(".");
     var name = dot > 0 ? rawName.slice(0, dot) : rawName;
-    var urlExtension = dot > 0 ? rawName.slice(dot + 1) : "";
-    var ext = extension || urlExtension || "bin";
     var title = media._pinCaption !== void 0
         ? media._pinCaption
         : caption || "";
@@ -130,7 +151,8 @@ function buildDownloadFilename(template, media, extension, index, caption) {
         title: sanitizeDownloadPart(title) || sanitizeDownloadPart(name),
         site: sanitizeDownloadPart(window.location.hostname),
         index: String(index || 1),
-        extension: sanitizeDownloadPart(ext.toLowerCase()),
+        // Resolve after URL and MIME detection in the background.
+        extension: "{extension}",
     };
 
     return sanitizeDownloadPart(
@@ -1609,6 +1631,12 @@ function colorWithAlpha(value, alpha, fallback) {
         videoInteractive: function () {
             return PVI.mediaCapabilities().interactiveVideo;
         },
+        // No player hit testing before the viewer or its gallery controls are visible.
+        pointerCapabilities: function () {
+            if (PVI.state !== 4 && PVI.state !== 3) return null;
+            var capabilities = PVI.mediaCapabilities();
+            return PVI.galleryInteractive(capabilities) ? capabilities : null;
+        },
         galleryInteractive: function (capabilities) {
             if ((capabilities || PVI.mediaCapabilities()).interactiveVideo) return true;
             return !!(cfg.hz.popupLayout && cfg.hz.popupLayout !== "minimal" && PVI.CTL && (PVI.state === 4 || (PVI.state === 3 && PVI.CTL.parentNode === doc.documentElement && PVI.galleryState())));
@@ -1810,7 +1838,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 var caption=typeof entry[1]==="string"?entry[1]:"";
                 var filename=buildDownloadFilename(cfg.hz.downloadTemplate,{src:url},ext,index,caption) ||
                     sanitizeDownloadPart(new URL(url).pathname.split("/").pop()) || ("image-"+index+"."+ext);
-                if (!/\.[a-z0-9]{2,5}$/i.test(filename)) filename+="."+ext;
+                if (!filename.includes("{extension}") && !/\.[a-z0-9]{2,5}$/i.test(filename)) filename+="."+ext;
                 items.push({url:url,filename:filename,ext:ext,priorityExt:cfg.hz.ext,
                     mimetoext:JSON.stringify(parseJSONSetting(cfg.hz.ext2,{})),path:cfg.hz.save||""});
             });
@@ -2719,13 +2747,7 @@ function colorWithAlpha(value, alpha, fallback) {
                 msg.path = cfg.hz.save;
             }
 
-            Port.listen(function (response) {
-                Port.listen(PVI.onMessage);
-                if (!response) {
-                    console.warn(app.name + " could not start the download.");
-                }
-            });
-            Port.send(msg);
+            requestMediaDownload(msg);
         },
         // Pinning policy is evaluated on demand: readiness, source and overlays
         // can change between hover and the user's pin gesture.
@@ -3162,11 +3184,7 @@ function colorWithAlpha(value, alpha, fallback) {
             if (templateFilename) msg.filename = templateFilename;
             if (cfg.hz.save) msg.path = cfg.hz.save;
 
-            Port.listen(function (response) {
-                Port.listen(PVI.onMessage);
-                if (!response) console.warn(app.name + " could not start the download.");
-            });
-            Port.send(msg);
+            requestMediaDownload(msg);
         },
         createCAP: function () {
             if (PVI.CAP) {
@@ -6117,6 +6135,7 @@ function colorWithAlpha(value, alpha, fallback) {
             } else {
                 win.removeEventListener("mousemove", PVI._throttled_m_move, true);
                 PVI._throttled_m_move.cancel();
+                PVI.cancelMoveFrame();
             }
 
             if (PVI.state < 3 || PVI.LDR_msg || PVI.state === null) {
@@ -6231,6 +6250,7 @@ function colorWithAlpha(value, alpha, fallback) {
             PVI.node = null;
             clearTimeout(PVI.timers.delayed_loader);
             var pendingResolver = preserveResolver && PVI.timers.resolver;
+            PVI.cancelMoveFrame();
             // Clear all timers to prevent memory leaks
             for (var t in PVI.timers) {
                 if (PVI.timers[t] && !(preserveResolver && t === "resolver")) {
@@ -6511,14 +6531,7 @@ function colorWithAlpha(value, alpha, fallback) {
                                     )
                                 );
                                 if (cfg.hz.save) msg.path = cfg.hz.save;
-                                Port.listen(function (x) {
-                                    Port.listen(PVI.onMessage);
-                                    if (!x)
-                                        console.warn(
-                                            "Imagus Mod doesn't have the permission to download, please turn it on. Ignore this message if you're doing something else with this hotkey."
-                                        );
-                                });
-                                Port.send(msg);
+                                requestMediaDownload(msg);
                             } else if (PVI.HLP.download !== void 0) {
                                 PVI.HLP.href = PVI.CNT.src;
                                 PVI.HLP.download = "";
@@ -7186,8 +7199,8 @@ function colorWithAlpha(value, alpha, fallback) {
             }
 
             if (e.target) {
-                var capabilities=PVI.mediaCapabilities();
-                if (PVI.galleryInteractive(capabilities) &&
+                var capabilities=PVI.pointerCapabilities();
+                if (capabilities &&
                     (PVI.DIV.contains(e.target) || (PVI.CTL && PVI.CTL.contains(e.target)) ||
                     PVI.galleryContainsPoint(e.clientX,e.clientY,capabilities))) return;
             }
@@ -7538,8 +7551,8 @@ function colorWithAlpha(value, alpha, fallback) {
 
             if (e && e.target && PVI.CTL && PVI.CTL.contains(e.target)) return;
             if (!PVI.pinned && !PVI.fullZm && e && e.target) {
-                var capabilities=PVI.mediaCapabilities();
-                if (PVI.galleryInteractive(capabilities)) {
+                var capabilities=PVI.pointerCapabilities();
+                if (capabilities) {
                     if (PVI.DIV.contains(e.target) ||
                         PVI.galleryContainsPoint(e.clientX,e.clientY,capabilities)) return;
                     PVI.m_over({relatedTarget:PVI.TRG,clientX:e.clientX,clientY:e.clientY});
@@ -7725,6 +7738,13 @@ function colorWithAlpha(value, alpha, fallback) {
                     cfg.hz.placement > 3)
             ) {
                 PVI.timers.m_move = win.requestAnimationFrame(PVI.m_move_show);
+            }
+        },
+        cancelMoveFrame: function () {
+            // Animation frame handles are not timeout IDs.
+            if (PVI.timers.m_move != null) {
+                win.cancelAnimationFrame(PVI.timers.m_move);
+                PVI.timers.m_move = null;
             }
         },
         m_move_show: function () {

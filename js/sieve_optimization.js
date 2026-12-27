@@ -10,7 +10,16 @@ var SieveOptimization = (function () {
     var enabled = true;
     var state = { rule: "REDDIT_post", status: "not-loaded", reason: "Waiting for Sieve rules", originalSha256: "a47bdb3c1be15322dc9228b033931824ae7e0ae5853a33989aa6d3d50eacb5da", active: false };
     try { enabled = localStorage.getItem(storageKey) !== "false"; } catch (_) {}
+    // Only the bundled Flickr rule with the retired API key is affected.
+    // Preserve custom keys, edited rules and future upstream replacements.
+    var legacyFlickr = {"link":"^(?:secure\\.)?flickr\\.com/photos/[^/]+/(\\d+)/?(?:in/.+|lightbox/?|sizes.+|\\?.+|#/photos/.+)?$","img":"^(?:(?:farm|c)\\d+\\.|live\\.)?static\\.?flickr\\.com/(?:\\d+/){1,2}(\\d+)_[\\da-f]+(?:_[sqtmn])?\\.jpg$","res":":\nlet res=[];\nlet sizeAr=JSON.parse($._).sizes.size;\nlet last=sizeAr.pop();\nif (last.media=='video') {\n\tlet best_quality=0;\n\tlet best_videoUrl='';\n\tdo {\n\t\tif (parseInt(last.height) > best_quality) {\n\t\t\tbest_quality=parseInt(last.height);\n\t\t\tbest_videoUrl=last.source;\n\t\t}\n\t\tlast=sizeAr.pop();\n\t} while (last.media=='video');\n\tres.push([best_videoUrl+'#mp4']);\n}\nelse {\n\tres.push([last.source]);\n}\nreturn res;\n","url":"https://api.flickr.com/services/rest/?photo_id=$1&method=flickr.photos.getSizes&format=json&nojsoncallback=1&api_key=9bb671af308f509d0c82146cbc936b3c"};
     function apply(name, rule) {
+        if (name === "R_Flickr" && enabled && rule && !rule.off && !rule.to &&
+            Object.keys(legacyFlickr).every(function (key) { return rule[key] === legacyFlickr[key]; })) {
+            rule.url = ": /^flickr\\.com\\/photos\\//i.test($[0]) ? 'https://www.'+$[0].split(/[?#]/)[0].split('/').slice(0,4).join('/')+'/' : 'https://www.flickr.com/photo.gne?id='+$[1]";
+            rule.res = ":\nconst tags = $._.match(/<meta\\b[^>]*>/gi) || [];\nfor (const tag of tags) {\n    if (!/\\bproperty=[\"']og:image[\"']/i.test(tag)) continue;\n    const src = tag.match(/\\bcontent=[\"']([^\"']+)[\"']/i)?.[1];\n    if (!src || !/^https:\\/\\/(?:live|farm\\d+)\\.staticflickr\\.com\\//i.test(src)) continue;\n    const photo = src.match(/\\/(\\d+)_\\w+/);\n    if (photo && photo[1] === $[1]) return src.replace(/&amp;/g, '&');\n}\nreturn \"\";";
+            return rule;
+        }
         if (name !== "REDDIT_post") return rule;
         state = { rule: name, status: "", reason: "", originalSha256: "a47bdb3c1be15322dc9228b033931824ae7e0ae5853a33989aa6d3d50eacb5da", active: false };
         if (!rule || rule.off || typeof rule.res !== "string") {

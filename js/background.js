@@ -1606,17 +1606,12 @@ var onMessage = function (ev, origin, postMessage) {
             break;
 
         case "download":
-            if (typeof chrome.downloads === "undefined") {
+            if (typeof chrome.downloads === "undefined" || typeof window.saveURI !== "function") {
                 e.postMessage(false);
                 break;
             }
-            if (typeof window.saveURI === "function") {
-                window.saveURI({
-                    ...msg,
-                    isPrivate: e.isPrivate,
-                });
-            }
-            e.postMessage(true);
+            // onMessage returns true to keep this request's reply channel open.
+            window.saveURI({...msg, isPrivate: e.isPrivate}, e.postMessage);
             break;
 
         case "history":

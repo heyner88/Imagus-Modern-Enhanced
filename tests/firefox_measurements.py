@@ -172,6 +172,7 @@ def local(driver, server, files, downloads):
         time.sleep(0.25)
     record("downloads", dict(requested=6, peak_requests=server.peak, saved=saved))
     assert server.peak >= 2, "No overlapping HTTP requests observed"
+    assert all(filename == source for filename, source in saved.items()), "Wrong file extension"
     assert len(saved) == 6 and set(saved.values()) == set(expected.values()), "Missing or corrupt file"
 
 
@@ -197,6 +198,13 @@ def live(driver, name, url):
         for target in targets:
             driver.execute_script("arguments[0].scrollIntoView({block:'center'})", target)
             time.sleep(0.7)
+            if name == "Flickr":
+                data.setdefault("tiles", []).append(driver.execute_script("""
+                    const t=arguments[0], b=t.getBoundingClientRect();
+                    const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+                    return {photo:/^\\/photos\\/[^/]+\\/\\d+/.test(t.pathname),
+                      hit:hit?.closest("a")===t, width:b.width, height:b.height};
+                """, target))
             before = driver.execute_script("return [...document.images].filter(i=>i.getBoundingClientRect().width>0)")
             data["attempts"] += 1
             data.setdefault("types", []).append(target.tag_name)
@@ -213,6 +221,15 @@ def live(driver, name, url):
                 break
             except WebDriverException:
                 continue
+            finally:
+                if name == "Flickr":
+                    data["tiles"][-1].update(driver.execute_script("""
+                        const images=[...document.images].filter(i =>
+                            getComputedStyle(i.parentElement).position==='fixed' &&
+                            getComputedStyle(i.parentElement).zIndex==='2147483647');
+                        return {
+                            rendered:images.map(i=>[i.naturalWidth, i.getBoundingClientRect().width])};
+                    """))
     except WebDriverException as exc:
         data["error"] = type(exc).__name__
     record(name, data)
