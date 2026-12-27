@@ -72,7 +72,7 @@
         "popupEffectEnabled": true,
         "popupEffectFade": true,
         "popupEffectScale": true,
-        "popupEffectDuration": 160,
+        "popupEffectDuration": 80,
         "popupEffectScaleFrom": 0.96,
         "popupEffectReducedMotion": false,
         "smartFallback": true,

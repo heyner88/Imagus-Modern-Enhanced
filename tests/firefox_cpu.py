@@ -25,10 +25,10 @@ OVERRIDES = {
     "no_effects": {"popupEffectEnabled": False},
     "fade_only": {"popupEffectScale": False},
     "scale_only": {"popupEffectFade": False},
-    "short": {"popupEffectDuration": 80},
+    "quality": {"popupEffectDuration": 160},
 }
 EFFECTS = os.getenv("PROFILE", "effects") == "effects"
-MODES = (["current", "fade_only", "scale_only", "short"] if EFFECTS
+MODES = (["current", "fade_only", "scale_only", "quality"] if EFFECTS
          else ["before", "current", "plain", "no_effects"])
 offset = int(os.environ["ORDER"])
 results = []

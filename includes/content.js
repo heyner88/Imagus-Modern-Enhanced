@@ -1357,7 +1357,7 @@ function colorWithAlpha(value, alpha, fallback) {
                     !cfg.hz.popupEffectReducedMotion,
                 effectDuration = Math.max(
                     80,
-                    Math.min(500, Number(cfg.hz.popupEffectDuration) || 160)
+                    Math.min(500, Number(cfg.hz.popupEffectDuration) || 80)
                 ),
                 effectTransitions = [];
 

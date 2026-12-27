@@ -3,6 +3,7 @@ import functools
 import http.server
 import json
 import pathlib
+import queue
 import tempfile
 import threading
 import time
@@ -21,6 +22,27 @@ manifest = json.loads(Path("manifest.json").read_text())
 options = webdriver.FirefoxOptions()
 options.add_argument("-headless")
 
+commands = queue.Queue()
+responses = queue.Queue()
+
+
+class Fixture(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/next":
+            return super().do_GET()
+        command = commands.get(timeout=90)
+        self.send_response(200)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(json.dumps(command).encode())
+
+    def do_POST(self):
+        assert self.path == "/result"
+        responses.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(204)
+        self.end_headers()
+
+
 with tempfile.TemporaryDirectory() as tmp:
     site = Path(tmp) / "site"
     site.mkdir()
@@ -32,17 +54,28 @@ with tempfile.TemporaryDirectory() as tmp:
     from PIL import Image
     Image.new("RGB", (800, 600), "#2255aa").save(site / "large.png")
     xpi = Path(tmp) / "imagus.xpi"
+    handler = functools.partial(Fixture, directory=str(site))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     with zipfile.ZipFile(xpi, "w") as archive:
         for folder in ["_locales", "includes", "js", "css"]:
             for file in Path(folder).rglob("*"):
-                if file.is_file():
+                if file.as_posix() == "js/background.js":
+                    # Let the temporary extension open its own options page.
+                    archive.writestr(file.as_posix(), file.read_text() + """
+                        browser.tabs.create({active:false,
+                            url:browser.runtime.getURL("options.html#appearance")});
+                    """)
+                elif file.as_posix() == "js/options.js":
+                    probe = Path("tests/firefox_profiles.js").read_text()
+                    archive.writestr(file.as_posix(), file.read_text() + "\n" +
+                                     probe.replace("PORT_NUMBER", str(server.server_port)))
+                elif file.is_file():
                     archive.write(file)
         for pattern in ["*.html", "*.png", "*.jsn", "manifest.json", "info.json"]:
             for file in Path(".").glob(pattern):
                 archive.write(file)
 
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+    with server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         driver = webdriver.Firefox(options=options)
         try:
@@ -79,6 +112,48 @@ with tempfile.TemporaryDirectory() as tmp:
                 driver.save_screenshot(str(out / f"preview-{n}.png"))
                 ActionChains(driver).move_to_element(away).perform()
                 wait.until_not(preview, "Preview stayed open after pointer exit")
+            fixture = driver.current_url
+            def profile(expected, choose=None):
+                commands.put(choose or "read")
+                actual = responses.get(timeout=25)
+                print("SETTINGS", actual, flush=True)
+                assert actual["profile"] == expected, actual
+                return actual
+
+            def check_popup(ms):
+                driver.get(fixture)
+                time.sleep(0.4)
+                ActionChains(driver).move_to_element(driver.find_element(By.ID, "thumb")).perform()
+                wait.until(preview)
+                effects = driver.execute_script("""
+                    const popup = [...document.images].find(i => i.id !== 'thumb' &&
+                        i.naturalWidth === 800 && i.getBoundingClientRect().width > 100).parentElement;
+                    const css = getComputedStyle(popup);
+                    return [css.transitionProperty, css.transitionDuration];
+                """)
+                print("PROFILE", ms, effects, flush=True)
+                durations = [round(float(t.strip()[:-1]) * 1000) for t in effects[1].split(",")]
+                assert max(durations) == ms, effects
+                if ms:
+                    assert "opacity" in effects[0] and "transform" in effects[0]
+                ActionChains(driver).move_to_element(driver.find_element(By.TAG_NAME, "button")).perform()
+                wait.until_not(preview)
+
+            assert profile("balanced")["duration"] == 80
+            for name, duration in [("quality", 160), ("performance", 0), ("balanced", 80)]:
+                actual = profile(name, name)
+                assert actual["flags"] == [bool(duration)] * 3
+                check_popup(duration)
+            assert profile("custom", "custom")["duration"] == 235
+            commands.put("stop")
+            time.sleep(0.5)
+            # Reload the same ID over the saved settings, with no new profile key.
+            driver.install_addon(str(xpi), temporary=True)
+            time.sleep(2)
+            assert profile("custom")["duration"] == 235
+            commands.put("stop")
+            check_popup(235)
+            print("PASS: all presets persisted and custom duration survived an update")
             report["passed"] = True
         finally:
             try:
