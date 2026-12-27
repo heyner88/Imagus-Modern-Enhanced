@@ -33,6 +33,8 @@ def package(xpi, native=False):
     manifest["permissions"].append("downloads")
     report["version"] = manifest["version"]
     rules = {
+        "LocalFormat": {"link": r"^127\.0\.0\.1:\d+/sample\.(?:avif|bmp)$", "url": ":''",
+                        "res": ":\nreturn $[0]"},
         "LocalAlbum": {"link": r"^(127\.0\.0\.1:\d+/album)$", "url": "http://$1",
                        "res": ":\nreturn [[location.origin+'/first.png','One'],[location.origin+'/second.png','Two']]"},
         "LocalVideo": {"link": r"^127\.0\.0\.1:\d+/clip\.webm$", "url": ":''",
@@ -57,6 +59,11 @@ def package(xpi, native=False):
 
 def fixtures(site):
     (site / "album").write_text("Local gallery")
+    for extension in ["avif", "bmp"]:
+        filename = "sample." + extension
+        Image.new("RGB", (800, 600), "green").save(site / filename)
+        (site / (extension + ".html")).write_text(
+            '<a style="display:block;width:100px;height:80px" href="/' + filename + '">Format</a>')
     for name, color in [("first", "blue"), ("second", "orange")]:
         Image.new("RGB", (800, 600), color).save(site / (name + ".png"))
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi",
@@ -132,6 +139,22 @@ def performance(data):
     data["max_ms"] = max(samples)
 
 
+def formats(data):
+    data["verified"] = []
+    for extension in ["avif", "bmp"]:
+        filename = "sample." + extension
+        hover(extension)
+        wait.until(lambda d: d.execute_script("""
+            return [...document.images].some(i => i.src.endsWith(arguments[0]) &&
+                i.naturalWidth === 800 && i.getBoundingClientRect().width > 100);
+        """, filename), "No preview for " + filename)
+        ActionChains(driver).key_down(Keys.CONTROL).send_keys("s").key_up(Keys.CONTROL).perform()
+        target = downloads / filename
+        wait.until(lambda d: target.exists() and target.read_bytes() == (site / filename).read_bytes(),
+                   "Missing, misnamed or incomplete " + filename)
+        data["verified"].append(filename)
+
+
 def download(data):
     hover("image")
     wait.until(lambda d: visible("first"), "Missing preview")
@@ -178,7 +201,7 @@ with tempfile.TemporaryDirectory() as tmp:
             driver.install_addon(str(xpi), temporary=True)
             wait = WebDriverWait(driver, 8, poll_frequency=0.05)
             time.sleep(2)
-            for test in [video, gallery, performance, download]:
+            for test in [video, gallery, performance, download, formats]:
                 name = test.__name__
                 data = report["cases"][name] = {"passed": False}
                 try:
