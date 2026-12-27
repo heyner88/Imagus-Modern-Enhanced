@@ -1,11 +1,13 @@
 name: Firefox CPU comparison
 on:
   workflow_dispatch:
-  push:
-    branches: [perf/firefox-cpu-comparison]
-    paths:
-      - tests/firefox_cpu.py
-      - .github/workflows/firefox-cpu.yml
+    inputs:
+      profile:
+        description: Compare the previous release and controls, or isolate popup animations
+        type: choice
+        options: [baseline, effects]
+        default: baseline
+        required: true
 
 permissions:
   contents: read
@@ -32,6 +34,7 @@ jobs:
           python -m pip install selenium==4.34.2 Pillow==11.3.0 psutil==7.0.0
       - run: python tests/firefox_cpu.py
         env:
+          PROFILE: ${{ inputs.profile }}
           ORDER: ${{ matrix.order }}
       - uses: actions/upload-artifact@v4
         if: always()
