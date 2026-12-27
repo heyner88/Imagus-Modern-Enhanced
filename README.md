@@ -1,3 +1,9 @@
+# Imagus Modern Enhanced 0.13.0
+
+Firefox MV2 release with Quality, Balanced and Performance presets in Appearance → Popup effects. New installations start with Balanced (80 ms). Existing settings are preserved. The extension ID and permissions are unchanged. See [release notes](RELEASE-NOTES.md) for validation and installation.
+
+---
+
 # Imagus Modern Enhanced 0.12.10 Stable
 
 Firefox MV2 interaction and reliability release. Unified image and video interaction handling, improved pinned video controls and expanded regression coverage. See RELEASE-NOTES.md for qualification and installation. Previous stable source preserved in archive/0.12.9-stable. Release packaging validation pending.

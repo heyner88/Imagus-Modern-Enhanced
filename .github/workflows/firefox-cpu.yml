@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: Compare the previous release and controls, or isolate popup animations
+        description: Compare presets and appearance timing, browser controls or individual effects
         type: choice
-        options: [baseline, effects]
+        options: [baseline, effects, profiles]
         default: baseline
         required: true
 
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        order: [0, 1, 2, 3]
+        order: ${{ fromJSON(inputs.profile == 'profiles' && '[0,1,2]' || '[0,1,2,3]') }}
     steps:
       - uses: actions/checkout@v4
         with:

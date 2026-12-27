@@ -1,3 +1,29 @@
+# Imagus Modern Enhanced 0.13.0
+
+Firefox MV2 release with Quality, Balanced and Performance presets in Appearance → Popup effects. New installations start with Balanced (80 ms). Existing settings are preserved. The extension ID and permissions are unchanged.
+
+## Changes
+- Choose Quality (160 ms), Balanced (80 ms) or Performance (no popup animations). Manual combinations appear as Custom. The hover delay remains independent.
+- Preserve queued downloads, report start failures and avoid interfering with other downloads. Resolve file suffixes from the path or MIME type before using the fallback.
+- Restore public Flickr photo previews for the affected bundled rule without replacing customized rules.
+- Skip inactive player lookups and cancel pending movement frames when closing the preview.
+
+## Qualification
+The [full qualification run](https://github.com/heyner88/Imagus-Modern-Enhanced/actions/runs/52047431863) passed all 14 jobs across seven suites on the runtime merged in #117. The [profile comparison](https://github.com/heyner88/Imagus-Modern-Enhanced/actions/runs/52047500221) used three Ubuntu runners with rotated order and headless Firefox 161.0. Each runner measured 24 active cycles per preset and 12 separate timing samples on local 1024 × 768 images.
+
+| Preset | CPU (% of one core) | PSS (MiB) | First visible (ms) | Full opacity (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Quality | 44.0 | 582.9 | 332 | 482 |
+| Balanced | 36.0 | 596.4 | 332 | 399 |
+| Performance | 21.4 | 590.4 | 315 | 315 |
+
+CPU and proportional memory describe the Firefox process tree. Values are medians across runners, using the combined active CPU time and the mean of the two active block PSS medians per runner. Timing medians start at mouseover and include the hover delay. Remote images, hardware acceleration and host load can change the results. No consistent RAM reduction was observed.
+
+## Installation
+Export preferences and Sieve rules first. Test the unsigned candidate in a separate Firefox profile via about:debugging. Persistent distribution requires signing. Public Flickr metadata may expose a smaller image than the original. Stream manifests and protected media remain outside direct download support.
+
+---
+
 # Imagus Modern Enhanced 0.12.10 Stable
 
 Firefox MV2 interaction and reliability release prepared from qualified commit 86fd521e4ccbaa4da12616bfe52fc6beb05b53ee. This release preparation changes metadata and documentation only. Gecko ID, permissions, saved preferences and default Adaptive Hover behavior are unchanged.

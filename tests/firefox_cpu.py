@@ -26,10 +26,15 @@ OVERRIDES = {
     "fade_only": {"popupEffectScale": False},
     "scale_only": {"popupEffectFade": False},
     "quality": {"popupEffectDuration": 160},
+    "performance": {"popupEffectEnabled": False, "popupEffectFade": False,
+                    "popupEffectScale": False},
 }
-EFFECTS = os.getenv("PROFILE", "effects") == "effects"
+PROFILE = os.getenv("PROFILE", "effects")
+EFFECTS = PROFILE == "effects"
 MODES = (["current", "fade_only", "scale_only", "quality"] if EFFECTS
          else ["before", "current", "plain", "no_effects"])
+if PROFILE == "profiles":
+    MODES = ["quality", "balanced", "performance"]
 offset = int(os.environ["ORDER"])
 results = []
 
@@ -114,6 +119,7 @@ def measure(root, mode, phase, action):
     result = dict(mode=mode, phase=phase, elapsed=round(elapsed, 2), cpu_s=round(seconds, 2),
                   pct=round(100 * seconds / elapsed, 1),
                   pss=round(statistics.median([ram] + [x[2] for x in samples]), 1),
+                  peak_pss=round(max([ram] + [x[2] for x in samples]), 1),
                   top={k:round(v, 2) for k,v in by_thread.most_common(6)})
     print("CPU", json.dumps(result), flush=True)
     results.append(dict(**result, samples=samples))
@@ -123,6 +129,52 @@ def measure(root, mode, phase, action):
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+
+def measure_appearance(driver, mode, links, away):
+    # Separate phase so frame observation doesn't inflate active CPU samples.
+    observations = []
+    for i in range(12):
+        link = links[i % len(links)]
+        driver.execute_script("""
+            const target = arguments[0];
+            window.previewTiming = null;
+            target.addEventListener("mouseover", () => {
+                const start = performance.now();
+                let first = null;
+                function frame() {
+                    const ms = performance.now() - start;
+                    const image = [...document.images].find(i => i.src === target.href &&
+                        i.naturalWidth === 1024 && i.getBoundingClientRect().width > 150 &&
+                        i.checkVisibility({opacityProperty:true, visibilityProperty:true}));
+                    if (image) {
+                        const style = getComputedStyle(image.parentElement);
+                        if (first === null) first = ms;
+                        if (Number(style.opacity) >= 0.999) {
+                            window.previewTiming = [first, ms, Math.max(...style.transitionDuration
+                                .split(",").map(t => parseFloat(t) * 1000))];
+                            return;
+                        }
+                    }
+                    if (ms < 3000) requestAnimationFrame(frame);
+                }
+                requestAnimationFrame(frame);
+            }, {once:true, capture:true});
+        """, link)
+        ActionChains(driver, duration=100).move_to_element(link).perform()
+        time.sleep(0.75)
+        timing = driver.execute_script("return window.previewTiming")
+        if timing is None:
+            time.sleep(2.4)
+            timing = driver.execute_script("return window.previewTiming")
+        assert timing and round(timing[2]) == {"quality":160, "balanced":80, "performance":0}[mode], (mode, timing)
+        observations.append([round(timing[0], 1), round(timing[1], 1)])
+        ActionChains(driver, duration=100).move_to_element(away).perform()
+        time.sleep(0.25)
+    result = dict(mode=mode, phase="appearance", first_and_opaque_ms=observations)
+    print("CPU", json.dumps(result), flush=True)
+    results.append(result)
+    Path("cpu.json").write_text(json.dumps(results, indent=2))
 
 
 def run(mode, tmp, url):
@@ -163,6 +215,8 @@ def run(mode, tmp, url):
         for block in ["early", "warm"]:
             measure(root, mode, block, lambda: [cycle(i) for i in range(12)])
             measure(root, mode, block + "_idle", lambda: time.sleep(5))
+        if PROFILE == "profiles":
+            measure_appearance(driver, mode, links, away)
 
 
 with tempfile.TemporaryDirectory() as directory:

@@ -22,6 +22,9 @@ const gestureEnd=src.indexOf('        // One geometry calculation',gestureStart)
 const dragEndStart=src.indexOf('        pinDragEnd: function ()');
 const dragEndEnd=src.indexOf('        downloadCurrent: function ()',dragEndStart);
 assert(gestureStart>=0&&gestureEnd>gestureStart&&dragEndStart>=0&&dragEndEnd>dragEndStart);
+const frameStart=src.indexOf('        cancelMoveFrame: function ()');
+const frameEnd=src.indexOf('        m_move_show: function ()',frameStart);
+assert(frameStart>=0&&frameEnd>frameStart);
 const active=new Map(), listeners=new Map();
 let serial=0,loads=0;
 const noop=()=>{};
@@ -31,12 +34,13 @@ const PVI={DIV:el(),LDR:el(),VID:el(),IMG:el(),CTL:el(),CTL_VIDEO_CHROME:el(),CT
  pinDragMove:()=>{},timers:{}};
 PVI.VID.load=()=>loads++;
 PVI.DIV.appendChild=node=>{node.parentNode=PVI.DIV;};
-const win={addEventListener:listen,removeEventListener(type,fn){const fns=listeners.get(type);if(fns){fns.delete(fn);if(!fns.size) listeners.delete(type);}}};
+const frames=new Set();
+const win={cancelAnimationFrame(id){assert(frames.delete(id));},addEventListener:listen,removeEventListener(type,fn){const fns=listeners.get(type);if(fns){fns.delete(fn);if(!fns.size) listeners.delete(type);}}};
 function listen(type,fn){if(!listeners.has(type)) listeners.set(type,new Set());listeners.get(type).add(fn);}
 PVI._throttled_m_move.cancel=noop;
 const cfg={hz:{LDRanimate:false}};
 const clear=id=>active.delete(id);
-vm.runInNewContext('Object.assign(PVI,{'+src.slice(gestureStart,gestureEnd)+src.slice(dragEndStart,dragEndEnd)+src.slice(galleryStart,galleryEnd)+src.slice(actionsStart,actionsEnd)+src.slice(managedStart,managedEnd)+src.slice(interactionStart,end)+'});',
+vm.runInNewContext('Object.assign(PVI,{'+src.slice(frameStart,frameEnd)+src.slice(gestureStart,gestureEnd)+src.slice(dragEndStart,dragEndEnd)+src.slice(galleryStart,galleryEnd)+src.slice(actionsStart,actionsEnd)+src.slice(managedStart,managedEnd)+src.slice(interactionStart,end)+'});',
  {PVI,win,cfg,platform:{wheel:'wheel',transform:'transform'},clearTimeout:clear,clearInterval:clear});
 function timer(name){const id=++serial;active.set(id,name);PVI.timers[name]=id;return id}
 let preserved=0,managedDisposals=0,managedCases=0,observerDisconnections=0,observerCases=0;
@@ -60,7 +64,11 @@ for(let i=0;i<2000;i++){
  for(const name of ['preview','onReady','delayed_loader','anim_end','cursor_hide']) timer(name);
  const resolver=timer('resolver');
  const keep=i%4===0;
+ // Use a separate frame ID space (including zero), just like Firefox.
+ PVI.timers.m_move=i;
+ frames.add(i);
  PVI.reset(false,keep);
+ assert.equal(frames.size,0);
  assert.equal(PVI._managedVideo||null,null);assert.equal(managedDisposals,managedCases);
  assert.equal(PVI.state,1);assert.equal(PVI.node,null);assert.equal(PVI._pinDrag,null);
  assert.equal(PVI.pinned,false);assert.equal(PVI._pinDragging,false);assert.equal(PVI._endLivePinGesture,null);
