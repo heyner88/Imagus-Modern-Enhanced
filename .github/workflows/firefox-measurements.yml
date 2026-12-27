@@ -2,7 +2,7 @@ name: Firefox resource and public site checks
 on:
   workflow_dispatch:
   push:
-    branches: [ci/firefox-resource-and-live-checks]
+    branches: [ci/firefox-resource-and-live-checks, fix/firefox-download-reliability]
     paths:
       - tests/firefox_measurements.py
       - .github/workflows/firefox-measurements.yml

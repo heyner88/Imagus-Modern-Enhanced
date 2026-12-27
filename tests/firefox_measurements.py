@@ -41,7 +41,23 @@ def package(path, grant):
         archive.writestr("manifest.json", json.dumps(manifest))
         for folder in ["_locales", "includes", "js", "css"]:
             for file in Path(folder).rglob("*"):
-                if file.is_file():
+                if not grant and file.as_posix() == "includes/content.js":
+                    # Record only status, error code and size count in the disposable XPI.
+                    marker = "this.onloadend = null;"
+                    source = file.read_text()
+                    assert source.count(marker) == 1
+                    archive.writestr(file.as_posix(), source.replace(marker, marker + """
+                        if (location.hostname === 'www.flickr.com') {
+                            let info = {http:this.status};
+                            try {
+                                let payload = JSON.parse(this.responseText);
+                                info.code = payload.code;
+                                info.sizes = payload.sizes?.size?.length;
+                            } catch (_) {}
+                            document.documentElement.dataset.testResolver = JSON.stringify(info);
+                        }
+                    """))
+                elif file.is_file():
                     archive.write(file)
         for pattern in ["*.html", "*.png", "*.jsn", "info.json"]:
             for file in Path(".").glob(pattern):
@@ -172,6 +188,7 @@ def local(driver, server, files, downloads):
         time.sleep(0.25)
     record("downloads", dict(requested=6, peak_requests=server.peak, saved=saved))
     assert server.peak >= 2, "No overlapping HTTP requests observed"
+    assert all(filename == source for filename, source in saved.items()), "Wrong file extension"
     assert len(saved) == 6 and set(saved.values()) == set(expected.values()), "Missing or corrupt file"
 
 
@@ -197,6 +214,14 @@ def live(driver, name, url):
         for target in targets:
             driver.execute_script("arguments[0].scrollIntoView({block:'center'})", target)
             time.sleep(0.7)
+            if name == "Flickr":
+                data.setdefault("tiles", []).append(driver.execute_script("""
+                    delete document.documentElement.dataset.testResolver;
+                    const t=arguments[0], b=t.getBoundingClientRect();
+                    const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+                    return {photo:/^\\/photos\\/[^/]+\\/\\d+/.test(t.pathname),
+                      hit:hit?.closest("a")===t, width:b.width, height:b.height};
+                """, target))
             before = driver.execute_script("return [...document.images].filter(i=>i.getBoundingClientRect().width>0)")
             data["attempts"] += 1
             data.setdefault("types", []).append(target.tag_name)
@@ -213,6 +238,15 @@ def live(driver, name, url):
                 break
             except WebDriverException:
                 continue
+            finally:
+                if name == "Flickr":
+                    data["tiles"][-1].update(driver.execute_script("""
+                        const images=[...document.images].filter(i =>
+                            getComputedStyle(i.parentElement).position==='fixed' &&
+                            getComputedStyle(i.parentElement).zIndex==='2147483647');
+                        return {resolver:document.documentElement.dataset.testResolver,
+                            rendered:images.map(i=>[i.naturalWidth, i.getBoundingClientRect().width])};
+                    """))
     except WebDriverException as exc:
         data["error"] = type(exc).__name__
     record(name, data)
