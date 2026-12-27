@@ -1,4 +1,10 @@
 {
+    "HZ_EFFECTS": { "message": "Popup effects" },
+    "HZ_PROFILE": { "message": "Performance profile" },
+    "HZ_PROFILE_QUALITY": { "message": "Quality (160 ms)" },
+    "HZ_PROFILE_BALANCED": { "message": "Balanced (80 ms)" },
+    "HZ_PROFILE_PERFORMANCE": { "message": "Performance (no effects)" },
+    "HZ_PROFILE_CUSTOM": { "message": "Custom" },
     "APP_DESCRIPTION": {
         "message": "Enlarge thumbnails, and show images/videos from links with a mouse hover."
     },

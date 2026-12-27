@@ -819,6 +819,48 @@ var setDefault = function (query) {
     );
 };
 
+// Derive the selector from the saved effect fields. Loading an existing
+// installation must never apply the new-install preset to its preferences.
+function syncPopupProfile() {
+    var duration = $("hz_popupEffectDuration");
+    var enabled = $("hz_popupEffectEnabled").checked;
+    var animated = enabled && !$("hz_popupEffectReducedMotion").checked;
+    var fade = $("hz_popupEffectFade").checked;
+    var scale = $("hz_popupEffectScale").checked;
+    var profile = "custom";
+    if (!enabled) profile = "performance";
+    else if (animated && fade && scale) {
+        if (duration.valueAsNumber === 80) profile = "balanced";
+        if (duration.valueAsNumber === 160) profile = "quality";
+    }
+    $("popup_profile").value = profile;
+    // Retain the last usable duration when animation is off.
+    duration.disabled = !animated || (!fade && !scale);
+}
+
+function initPopupProfile() {
+    var selector = $("popup_profile");
+    selector.addEventListener("change", function () {
+        var selected = selector.value;
+        if (selected === "custom") return;
+        var animate = selected !== "performance";
+        var changes = {Enabled: animate, Fade: animate, Scale: animate};
+        if (animate) {
+            changes.Duration = selected === "quality" ? 160 : 80;
+            changes.ReducedMotion = false;
+        }
+        Object.keys(changes).forEach(function (key) {
+            var field = $("hz_popupEffect" + key);
+            var prop = field.type === "checkbox" ? "checked" : "valueAsNumber";
+            if (field[prop] === changes[key]) return;
+            field[prop] = changes[key];
+            field.dispatchEvent(new Event("change", {bubbles: true}));
+        });
+        syncPopupProfile();
+    });
+    syncPopupProfile();
+}
+
 var load = function () {
     var fields = document.querySelectorAll(
             "input[name*=_], select[name*=_], textarea[name*=_]"
@@ -1888,6 +1930,7 @@ window.addEventListener(
             var defval,
                 t = e.target;
 
+            if (t.id && t.id.startsWith("hz_popupEffect")) syncPopupProfile();
             if (t.form_saved) {
                 delete t.form_saved;
             } else if (
@@ -1992,6 +2035,7 @@ window.addEventListener(
                             ) || [],
                             fill_output
                         );
+                        syncPopupProfile();
                         applySettingsTheme($("hz_settingsCSS").value);
                         document.body.dataset.density = $("hz_uiDensity").value;
                         document.documentElement.style.setProperty("--accent", $("hz_uiAccent").value);
@@ -2051,6 +2095,7 @@ window.addEventListener(
             applySettingsTheme(cfg.hz.settingsCSS);
             applySettingsAppearance();
             load();
+            initPopupProfile();
             window.onhashchange();
 
             var advanced_prefs = $("tls_advanced");

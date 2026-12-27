@@ -12,7 +12,7 @@ from selenium import webdriver
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support.ui import Select, WebDriverWait
 
 Path = pathlib.Path
 out = Path("firefox-results")
@@ -20,6 +20,10 @@ out.mkdir(exist_ok=True)
 manifest = json.loads(Path("manifest.json").read_text())
 options = webdriver.FirefoxOptions()
 options.add_argument("-headless")
+uuid = "f47e159c-bf2b-46b2-987c-c172cf482be4"
+options.set_preference("extensions.webextensions.uuids", json.dumps({
+    manifest["browser_specific_settings"]["gecko"]["id"]: uuid
+}))
 
 with tempfile.TemporaryDirectory() as tmp:
     site = Path(tmp) / "site"
@@ -79,6 +83,68 @@ with tempfile.TemporaryDirectory() as tmp:
                 driver.save_screenshot(str(out / f"preview-{n}.png"))
                 ActionChains(driver).move_to_element(away).perform()
                 wait.until_not(preview, "Preview stayed open after pointer exit")
+            fixture = driver.current_url
+            settings = f"moz-extension://{uuid}/options.html#appearance"
+
+            def field(name):
+                return driver.find_element(By.ID, name)
+
+            def open_settings(expected):
+                driver.get(settings)
+                wait.until(lambda d: field("popup_profile").is_displayed() and
+                           field("popup_profile").get_attribute("value") == expected,
+                           "Expected profile " + expected)
+
+            def save_profile():
+                field("save_button").click()
+                time.sleep(0.6)
+                driver.get("about:blank")
+
+            def check_popup(ms):
+                driver.get(fixture)
+                time.sleep(0.4)
+                ActionChains(driver).move_to_element(field("thumb")).perform()
+                wait.until(preview)
+                effects = driver.execute_script("""
+                    const popup = [...document.images].find(i => i.id !== 'thumb' &&
+                        i.naturalWidth === 800 && i.getBoundingClientRect().width > 100).parentElement;
+                    const css = getComputedStyle(popup);
+                    return [css.transitionProperty, css.transitionDuration];
+                """)
+                print("PROFILE", ms, effects, flush=True)
+                durations = [round(float(t.strip()[:-1]) * 1000) for t in effects[1].split(",")]
+                assert max(durations) == ms, effects
+                if ms:
+                    assert "opacity" in effects[0] and "transform" in effects[0]
+                ActionChains(driver).move_to_element(driver.find_element(By.TAG_NAME, "button")).perform()
+                wait.until_not(preview)
+
+            open_settings("balanced")
+            assert field("hz_popupEffectDuration").get_attribute("value") == "80"
+            field("popup_profile").location_once_scrolled_into_view
+            driver.save_screenshot(str(out / "profiles.png"))
+            for name, duration in [("quality", 160), ("performance", 0), ("balanced", 80)]:
+                Select(field("popup_profile")).select_by_value(name)
+                save_profile()
+                open_settings(name)
+                for suffix in ["Enabled", "Fade", "Scale"]:
+                    assert field("hz_popupEffect" + suffix).is_selected() == bool(duration)
+                check_popup(duration)
+                open_settings(name)
+            duration = field("hz_popupEffectDuration")
+            duration.send_keys(Keys.CONTROL, "a", Keys.NULL, "235", Keys.TAB)
+            assert field("popup_profile").get_attribute("value") == "custom"
+            save_profile()
+            open_settings("custom")
+            assert field("hz_popupEffectDuration").get_attribute("value") == "235"
+            # Exercise an in-place extension update in the temporary Firefox profile.
+            driver.get("about:blank")
+            driver.install_addon(str(xpi), temporary=True)
+            time.sleep(2)
+            open_settings("custom")
+            assert field("hz_popupEffectDuration").get_attribute("value") == "235"
+            check_popup(235)
+            print("PASS: three presets and custom duration survived reload and update")
             report["passed"] = True
         finally:
             try:

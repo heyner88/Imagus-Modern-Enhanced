@@ -201,11 +201,20 @@
 				<div class="prow"><label for="hz_LDRreducedMotion">Reduce loader motion</label><span><input id="hz_LDRreducedMotion" name="hz_LDRreducedMotion" type="checkbox"><label for="hz_LDRreducedMotion" class="checkbox"></label></span></div>
 			</fieldset>
 			<fieldset class="feature_card">
-				<legend>Popup effects</legend>
+				<legend data-lng="HZ_EFFECTS"></legend>
+				<div class="prow">
+					<label for="popup_profile" data-lng="HZ_PROFILE"></label>
+					<span><select id="popup_profile">
+						<option value="quality" data-lng="HZ_PROFILE_QUALITY"></option>
+						<option value="balanced" data-lng="HZ_PROFILE_BALANCED" selected></option>
+						<option value="performance" data-lng="HZ_PROFILE_PERFORMANCE"></option>
+						<option value="custom" data-lng="HZ_PROFILE_CUSTOM" disabled></option>
+					</select></span>
+				</div>
 				<div class="prow"><label for="hz_popupEffectEnabled">Enable popup effects</label><span><input id="hz_popupEffectEnabled" name="hz_popupEffectEnabled" type="checkbox" checked><label for="hz_popupEffectEnabled" class="checkbox"></label></span></div>
 				<div class="prow"><label for="hz_popupEffectFade">Fade in and out</label><span><input id="hz_popupEffectFade" name="hz_popupEffectFade" type="checkbox" checked><label for="hz_popupEffectFade" class="checkbox"></label></span></div>
 				<div class="prow"><label for="hz_popupEffectScale">Scale in and out</label><span><input id="hz_popupEffectScale" name="hz_popupEffectScale" type="checkbox" checked><label for="hz_popupEffectScale" class="checkbox"></label></span></div>
-				<div class="prow"><label for="hz_popupEffectDuration">Effect duration</label><span><input id="hz_popupEffectDuration" name="hz_popupEffectDuration" type="number" min="80" max="500" value="160"> ms</span></div>
+				<div class="prow"><label for="hz_popupEffectDuration">Effect duration</label><span><input id="hz_popupEffectDuration" name="hz_popupEffectDuration" type="number" min="80" max="500" value="80"> ms</span></div>
 				<div class="prow"><label for="hz_popupEffectScaleFrom">Starting scale</label><span><input id="hz_popupEffectScaleFrom" name="hz_popupEffectScaleFrom" type="number" min="0.85" max="1" step="0.01" value="0.96"></span></div>
 				<div class="prow"><label for="hz_popupEffectReducedMotion">Reduce motion</label><span><input id="hz_popupEffectReducedMotion" name="hz_popupEffectReducedMotion" type="checkbox"><label for="hz_popupEffectReducedMotion" class="checkbox"></label></span></div>
 			</fieldset>
