@@ -1,3 +1,12 @@
+# Imagus Modern Enhanced 0.13.0
+
+- Choose Quality (160 ms), Balanced (80 ms) or Performance (no popup animations). Manual combinations appear as Custom. The hover delay remains independent.
+- Preserve queued downloads, report start failures and avoid interfering with other downloads. Resolve file suffixes from the path or MIME type before using the fallback.
+- Restore public Flickr photo previews for the affected bundled rule without replacing customized rules.
+- Skip inactive player lookups and cancel pending movement frames when closing the preview.
+
+---
+
 # Imagus Modern Enhanced 0.12.10 Stable
 
 Interaction and reliability release. See RELEASE-NOTES.md for qualification and known limitations.
