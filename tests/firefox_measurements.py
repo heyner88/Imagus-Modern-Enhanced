@@ -165,7 +165,9 @@ def local(driver, server, files, downloads):
     while True:
         saved = {f.name: expected.get(hashlib.sha256(f.read_bytes()).hexdigest())
                  for f in downloads.iterdir() if not f.name.endswith(".part")}
-        if len(saved) >= 6 or time.monotonic() >= deadline:
+        # Firefox creates empty destination files while .part data is in flight.
+        if (len(saved) == 6 and set(saved.values()) == set(expected.values())
+                and not any(downloads.glob("*.part"))) or time.monotonic() >= deadline:
             break
         time.sleep(0.25)
     record("downloads", dict(requested=6, peak_requests=server.peak, saved=saved))
@@ -179,7 +181,14 @@ def live(driver, name, url):
     try:
         driver.get(url)
         data["title"] = driver.title[:100]
+        if name == "Flickr":
+            time.sleep(3)
+            driver.execute_script("window.scrollBy(0, 450)")
+            time.sleep(2)
         targets = driver.execute_script("""
+            const photos = [...document.querySelectorAll('a[href*="/photos/"]')]
+              .filter(a => a.getBoundingClientRect().width>100 && a.getBoundingClientRect().height>80);
+            if (photos.length) return photos.slice(0,3);
             return [...document.images].filter(i => i.width>=90 && i.height>=60 &&
               (i.naturalWidth>i.width*1.25 || i.closest('a[href]')) &&
               i.getBoundingClientRect().width>0).slice(0,3);
@@ -190,12 +199,13 @@ def live(driver, name, url):
             time.sleep(0.7)
             before = driver.execute_script("return [...document.images].filter(i=>i.getBoundingClientRect().width>0)")
             data["attempts"] += 1
+            data.setdefault("types", []).append(target.tag_name)
             move(driver, target)
             try:
                 data["preview"] = WebDriverWait(driver, 6).until(lambda d: d.execute_script("""
                     const [old,t] = arguments;
                     return [...document.images].some(i => !old.includes(i) &&
-                        i.naturalWidth>0 && i.getBoundingClientRect().width>t.width*1.1 &&
+                        i.naturalWidth>0 && i.getBoundingClientRect().width>t.getBoundingClientRect().width*1.1 &&
                         i.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
                         (getComputedStyle(i).position==='fixed' ||
                          getComputedStyle(i.parentElement).position==='fixed'));
